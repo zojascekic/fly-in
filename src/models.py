@@ -1,0 +1,166 @@
+from dataclasses import dataclass, field
+from enum import Enum
+
+
+class ZoneType(Enum):
+    """Enumeration representing the speed and accessibility status of a zone.
+
+    Attributes:
+        NORMAL: Standard zone requiring 1 turn to traverse.
+        RESTRICTED: High-density zone requiring 2 turns to traverse.
+        PRIORITY: Priority path zone.
+        BLOCKED: Impassable zone that drones cannot enter.
+    """
+    NORMAL = "normal"
+    RESTRICTED = "restricted"
+    PRIORITY = "priority"
+    BLOCKED = "blocked"
+
+
+@dataclass
+class Zone:
+    """Represents a coordinate node within the fly-in routing network.
+
+    Attributes:
+        name: Unique string identifier for the zone.
+        x: Horizontal coordinate in grid space.
+        y: Vertical coordinate in grid space.
+        is_start: True if this zone is the designated drone origin hub.
+        is_end: True if this zone is the final drone destination hub.
+        max_drones: Maximum concurrent drone occupancy limit.
+        zone_type: Traversal properties dictated by ZoneType enum.
+        color: Optional hex or string display color for rendering.
+    """
+    name: str
+    x: int
+    y: int
+    is_start: bool = False
+    is_end: bool = False
+    max_drones: int = 1
+    zone_type: ZoneType = ZoneType.NORMAL
+    color: str | None = None
+
+
+@dataclass
+class Connection:
+    """Represents a bidirectional edge between two zones in the map network.
+
+    Attributes:
+        zone1: Name of the first connected zone.
+        zone2: Name of the second connected zone.
+        max_link_capacity: Maximum number of drones traversing link
+                           simultaneously per turn.
+    """
+    zone1: str
+    zone2: str
+    max_link_capacity: int = 1
+
+
+@dataclass
+class Drone:
+    """Represents an active drone traversing through the network.
+
+    Attributes:
+        id: Unique numerical identifier for the drone.
+        current_zone: Name of the zone where the drone currently resides.
+        turns_remaining: Delay counter for zones requiring
+                         multiple turns to cross.
+        target_zone: Name of the adjacent zone the
+                     drone is currently moving toward.
+    """
+    id: int
+    current_zone: str
+    turns_remaining: int = 0
+    target_zone: str | None = None
+
+
+@dataclass
+class NetworkMap:
+    """Graph structure holding all nodes, connections, and metadata.
+
+    Attributes:
+        nb_drones: Total number of drones to be routed through the network.
+        start_zone: Name identifier of the initial starting hub.
+        end_zone: Name identifier of the destination hub.
+        zones_dict: Map of zone names to Zone instances for O(1)
+                    attribute access.
+        connections_list: Collection of bidirectional
+                          connections defining map edges.
+    """
+    nb_drones: int
+    start_zone: str
+    end_zone: str
+    zones_dict: dict[str, Zone] = field(default_factory=dict)
+    connections_list: list[Connection] = field(default_factory=list)
+
+    def get_neighbors(self, zone_name: str) -> list[str]:
+        """Finds all zone names connected to a given target zone.
+
+        Args:
+            zone_name: Name identifier of the zone to query.
+
+        Returns:
+            List of adjacent zone names connected via any bidirectional edge.
+        """
+        neighbors_list: list[str] = []
+        for connection in self.connections_list:
+            if connection.zone1 == zone_name:
+                neighbors_list.append(connection.zone2)
+            elif connection.zone2 == zone_name:
+                neighbors_list.append(connection.zone1)
+        return neighbors_list
+
+    def get_connection(self, zone1: str, zone2: str) -> Connection | None:
+        """Retrieves the direct connection object between two specified zones.
+
+        Args:
+            zone1: Name identifier of the first zone.
+            zone2: Name identifier of the second zone.
+
+        Returns:
+            The matching Connection instance if an edge exists, otherwise None.
+        """
+        for connection in self.connections_list:
+            if connection.zone1 == zone1 and connection.zone2 == zone2:
+                return connection
+            elif connection.zone2 == zone1 and connection.zone1 == zone2:
+                return connection
+        return None
+
+    def is_blocked(self, zone_name: str) -> bool:
+        """Checks if a specified zone is marked as blocked for navigation.
+
+        Args:
+            zone_name: Name identifier of the zone to check.
+
+        Returns:
+            True if the zone type is BLOCKED, otherwise False.
+
+        Raises:
+            ValueError: If the requested zone_name does not
+                        exist in zones_dict.
+        """
+        zone_object = self.zones_dict.get(zone_name)
+        if not zone_object:
+            raise ValueError(f"The zone {zone_name} does not exist")
+        return (zone_object.zone_type == ZoneType.BLOCKED)
+
+    def get_movement_cost(self, zone_name: str) -> int:
+        """Determines the number of turn steps required to enter a given zone.
+
+        Args:
+            zone_name: Name identifier of the zone to query.
+
+        Returns:
+            2 if the zone_type is RESTRICTED, otherwise 1.
+
+        Raises:
+            ValueError: If the requested zone_name does
+                        not exist in zones_dict.
+        """
+        zone_object = self.zones_dict.get(zone_name)
+        if not zone_object:
+            raise ValueError(f"The zone {zone_name} does not exist")
+        if zone_object.zone_type == ZoneType.RESTRICTED:
+            return 2
+        return 1
