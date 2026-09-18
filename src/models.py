@@ -87,9 +87,9 @@ class NetworkMap:
         connections_list: Collection of bidirectional
                           connections defining map edges.
     """
-    nb_drones: int
-    start_zone: str
-    end_zone: str
+    nb_drones: int | None
+    start_zone: str | None
+    end_zone: str | None
     zones_dict: dict[str, Zone] = field(default_factory=dict)
     connections_list: list[Connection] = field(default_factory=list)
 
