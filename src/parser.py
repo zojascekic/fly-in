@@ -1,4 +1,4 @@
-from models import NetworkMap, Zone, Connection
+from models import NetworkMap, Zone, Connection, ZoneType
 from exceptions import MapParsingError
 
 
@@ -31,45 +31,160 @@ class MapParser:
             self._raise_error("Invalid drone count in header;"
                               "expected a positive integer")
 
-    def _raise_error(self, message: str) -> MapParsingError:
-        return MapParsingError(
+    def _raise_error(self, message: str) -> None:
+        raise MapParsingError(
              message,
              self.current_line_num,
              self.line_content
              )
 
-    # def _parse_zone(self, line: str) -> None:
-    #     prefix, body = line.split(":", 1)  # list prefix, body
-    #     body_parts = body.split()
-    #     prefix = prefix.strip()  # just prefix
+    def _parse_zone(self, line: str) -> None:
+        prefix, body = line.split(":", 1)  # list prefix, body
+        properties = body.split()  # name, x, y, metadata
+        prefix = prefix.strip()  # just prefix
 
-    #     if len(body_parts) < 3:
-    #         self._raise_error("Zone definition requires"
-    #                           " at least a name, x, and y coordinate")
+        if len(properties) < 3:
+            self._raise_error("Zone definition requires"
+                              " at least a name, x, and y coordinate")
 
-    #     zone_name = body_parts[0]
-    #     if ("-" or " ") in zone_name:
-    #         self._raise_error("Zone name must not contain '-'")
-    #     if zone_name in self.parsed_zones:
-    #         self._raise_error("Zone name must be unique")
+        zone_name = properties[0]
+        if "-" in zone_name or " " in zone_name:
+            self._raise_error("Zone name must not contain '-'")
+        if zone_name in self.parsed_zones:
+            self._raise_error("Zone name must be unique")
+        x_coord = 0
+        y_coord = 0
+        try:
+            x_coord = int(properties[1])
+            y_coord = int(properties[2])
+        except ValueError:
+            self._raise_error("Invalid x or y coordinate -"
+                              " they must be numeric")
+        if prefix == "start_hub":
+            if self.start_zone is not None:
+                self._raise_error("Start hub already exists.")
+            else:
+                self.start_zone = zone_name
+        elif prefix == "end_hub":
+            if self.end_zone is not None:
+                self._raise_error("End hub already exists.")
+            else:
+                self.end_zone = zone_name
 
-    #     try:
-    #         x_coord = int(body_parts[1])
-    #         y_coord = int(body_parts[2])
-    #     except ValueError:
-    #         self._raise_error("Invalid x or y coordinate -"
-    #                           " they must be numeric")
-    #     if prefix == "start_hub":
-    #         if self.start_zone is not None:
-    #             self._raise_error("Start hub already exists.")
-    #         else:
-    #             self.start_zone = zone_name
-    #     elif prefix == "end_hub":
-    #         if self.end_zone is not None:
-    #             self._raise_error("End hub already exists.")
-    #         else:
-    #             self.end_zone = zone_name
-    # # todo: parse metadata and make a zone, add it to dict
+        max_drones = 1
+        zone_type = "normal"
+        color = None
+        has_open = "[" in body
+        has_close = "]" in body
+        if ((len(properties) > 3 and not (has_open and has_close))
+                or (has_open != has_close)):
+            self._raise_error("Invalid syntax")
+        if has_open and has_close:
+            start = body.find("[") + 1
+            end = body.rfind("]")
+            if start > end:
+                self._raise_error("Malformed bracket structure")
+            metadata = body[start:end]
+
+            parsed_metadata = metadata.split()
+            for pair in parsed_metadata:
+                if "=" not in pair:
+                    self._raise_error(f"Invalid syntax for pair {pair}, "
+                                      f"expected key=value")
+                key, value = pair.split("=", 1)
+                if key == "color":
+                    color = value
+                elif key == "zone":
+                    if value not in ("normal",
+                                     "restricted",
+                                     "blocked",
+                                     "priority"
+                                     ):
+                        self._raise_error(f"Invalid zone type {value}")
+                    zone_type = value
+                elif key == "max_drones":
+                    try:
+                        max_drones = int(value)
+                    except ValueError:
+                        self._raise_error("max_drones must be an integer")
+                    if max_drones <= 0:
+                        self._raise_error("max_drones must "
+                                          "be positive integer")
+                else:
+                    self._raise_error("Invalid syntax for metadata")
+        new_zone = Zone(
+            name=zone_name,
+            x=x_coord,
+            y=y_coord,
+            is_start=(prefix == "start_hub"),
+            is_end=(prefix == "end_hub"),
+            max_drones=max_drones,
+            zone_type=ZoneType[zone_type.upper()],
+            color=color
+        )
+        self.parsed_zones[zone_name] = new_zone
+
+    def _parse_connection(self, line: str) -> None:
+        _, body = line.split(":", 1)  # list prefix, body
+        body = body.strip()
+
+        has_open = "[" in body
+        has_close = "]" in body
+        max_link_capacity = 1
+
+        if has_open != has_close:
+            self._raise_error("Invalid bracket syntax for metadata")
+
+        if has_open and has_close:
+            start = body.find("[")
+            end = body.rfind("]")
+            if start >= end:
+                self._raise_error("Malformed bracket structure")
+            metadata = body[start+1:end]
+            connection_part = body[:start].strip()
+
+            if body[end + 1:].strip():
+                self._raise_error("Unexpected trailing content after metadata")
+
+            parsed_metadata = metadata.split()
+            for pair in parsed_metadata:
+                if "=" not in pair:
+                    self._raise_error(f"Invalid metadata format '{pair}', "
+                                      f"expected key=value")
+                key, value = pair.split("=", 1)
+                if key == "max_link_capacity":
+                    try:
+                        max_link_capacity = int(value)
+                    except ValueError:
+                        self._raise_error("max_link_capacity "
+                                          "must be an integer")
+                    if max_link_capacity <= 0:
+                        self._raise_error("max_link_capacity must be "
+                                          "a positive integer")
+                else:
+                    self._raise_error("Invalid key name, "
+                                      "expected 'max_link_capacity")
+        else:
+            connection_part = body.strip()
+
+        connection_zones = connection_part.split("-")
+        if (len(connection_zones) != 2
+                or not connection_zones[0].strip()
+                or not connection_zones[1].strip()):
+            self._raise_error("Connection must be in format <name1>-<name2>")
+
+        name1, name2 = connection_zones[0].strip(), connection_zones[1].strip()
+
+        if name1 not in self.parsed_zones or name2 not in self.parsed_zones:
+            self._raise_error("Invalid zone name in connection")
+        elif name1 == name2:
+            self._raise_error("Self-connecting edges are not allowed")
+
+        new_connection = Connection(zone1=name1,
+                                    zone2=name2,
+                                    max_link_capacity=max_link_capacity
+                                    )
+        self.parsed_connections.append(new_connection)
 
     def parse(self) -> NetworkMap:
         with open(self.file_path) as file:
@@ -85,14 +200,14 @@ class MapParser:
                     else:
                         self._raise_error("The first valid ine in the"
                                           "file must define 'nb_drones:'")
-                # elif cleaned_line.startswith(("hub:",
-                #                               "start_hub:",
-                #                               "end_hub:")):
-                    # self._parse_zone(cleaned_line)
-                # elif cleaned_line.startswith("connection:"):
-                #     self._parse_connection(cleaned_line)
-                # else:
-                #     self._raise_error("Unrecognized line format")
+                elif cleaned_line.startswith(("hub:",
+                                              "start_hub:",
+                                              "end_hub:")):
+                    self._parse_zone(cleaned_line)
+                elif cleaned_line.startswith("connection:"):
+                    self._parse_connection(cleaned_line)
+                else:
+                    self._raise_error("Unrecognized line format")
 
         return NetworkMap(
             self.nb_drones,
