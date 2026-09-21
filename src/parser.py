@@ -47,8 +47,8 @@ class MapParser:
             self._raise_error("Zone definition requires"
                               " at least a name, x, and y coordinate")
 
-        zone_name = properties[0]
-        if "-" in zone_name or " " in zone_name:
+        zone_name = properties[0].strip("\"'")
+        if "-" in zone_name:
             self._raise_error("Zone name must not contain '-'")
         if zone_name in self.parsed_zones:
             self._raise_error("Zone name must be unique")
@@ -59,7 +59,7 @@ class MapParser:
             y_coord = int(properties[2])
         except ValueError:
             self._raise_error("Invalid x or y coordinate -"
-                              " they must be numeric")
+                              " they must be integers")
         if prefix == "start_hub":
             if self.start_zone is not None:
                 self._raise_error("Start hub already exists.")
@@ -78,13 +78,16 @@ class MapParser:
         has_close = "]" in body
         if ((len(properties) > 3 and not (has_open and has_close))
                 or (has_open != has_close)):
-            self._raise_error("Invalid syntax")
+            self._raise_error("Invalid syntax; expected "
+                              "'hub: <name> <x> <y> [metadata]'")
         if has_open and has_close:
             start = body.find("[") + 1
             end = body.rfind("]")
             if start > end:
                 self._raise_error("Malformed bracket structure")
             metadata = body[start:end]
+            if not metadata:
+                self._raise_error("Metadata brackets cannot be empty")
 
             parsed_metadata = metadata.split()
             for pair in parsed_metadata:
@@ -100,7 +103,7 @@ class MapParser:
                                      "blocked",
                                      "priority"
                                      ):
-                        self._raise_error(f"Invalid zone type {value}")
+                        self._raise_error(f"Invalid zone type '{value}'")
                     zone_type = value
                 elif key == "max_drones":
                     try:
@@ -111,7 +114,7 @@ class MapParser:
                         self._raise_error("max_drones must "
                                           "be positive integer")
                 else:
-                    self._raise_error("Invalid syntax for metadata")
+                    self._raise_error("Invalid key for metadata")
         new_zone = Zone(
             name=zone_name,
             x=x_coord,
@@ -141,6 +144,8 @@ class MapParser:
             if start >= end:
                 self._raise_error("Malformed bracket structure")
             metadata = body[start+1:end]
+            if not metadata:
+                self._raise_error("Metadata brackets cannot be empty")
             connection_part = body[:start].strip()
 
             if body[end + 1:].strip():
@@ -163,7 +168,7 @@ class MapParser:
                                           "a positive integer")
                 else:
                     self._raise_error("Invalid key name, "
-                                      "expected 'max_link_capacity")
+                                      "expected 'max_link_capacity'")
         else:
             connection_part = body.strip()
 
@@ -176,7 +181,7 @@ class MapParser:
         name1, name2 = connection_zones[0].strip(), connection_zones[1].strip()
 
         if name1 not in self.parsed_zones or name2 not in self.parsed_zones:
-            self._raise_error("Invalid zone name in connection")
+            self._raise_error("Zone name in connection is not registered")
         elif name1 == name2:
             self._raise_error("Self-connecting edges are not allowed")
 
