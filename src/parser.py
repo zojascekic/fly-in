@@ -52,6 +52,9 @@ class MapParser:
             self._raise_error("Zone name must not contain '-'")
         if zone_name in self.parsed_zones:
             self._raise_error("Zone name must be unique")
+        if '"' in properties[1] or "'" in properties[1]:
+            self._raise_error("Zone name must not contain spaces")
+
         x_coord = 0
         y_coord = 0
         try:
@@ -95,6 +98,8 @@ class MapParser:
                     self._raise_error(f"Invalid syntax for pair {pair}, "
                                       f"expected key=value")
                 key, value = pair.split("=", 1)
+                if value == "":
+                    self._raise_error("Metadata has to have key=value")
                 if key == "color":
                     color = value
                 elif key == "zone":
@@ -157,6 +162,8 @@ class MapParser:
                     self._raise_error(f"Invalid metadata format '{pair}', "
                                       f"expected key=value")
                 key, value = pair.split("=", 1)
+                if value == "":
+                    self._raise_error("Metadata has to have key=value")
                 if key == "max_link_capacity":
                     try:
                         max_link_capacity = int(value)
@@ -185,6 +192,14 @@ class MapParser:
         elif name1 == name2:
             self._raise_error("Self-connecting edges are not allowed")
 
+        duplicate_exists = any(
+            (conn.zone1 == name1 and conn.zone2 == name2) or
+            (conn.zone1 == name2 and conn.zone2 == name1)
+            for conn in self.parsed_connections
+        )
+        if duplicate_exists:
+            self._raise_error("Connection already exists")
+
         new_connection = Connection(zone1=name1,
                                     zone2=name2,
                                     max_link_capacity=max_link_capacity
@@ -203,7 +218,7 @@ class MapParser:
                     if cleaned_line.startswith("nb_drones:"):
                         self._parse_header(cleaned_line)
                     else:
-                        self._raise_error("The first valid ine in the"
+                        self._raise_error("The first valid line in the "
                                           "file must define 'nb_drones:'")
                 elif cleaned_line.startswith(("hub:",
                                               "start_hub:",
@@ -213,6 +228,8 @@ class MapParser:
                     self._parse_connection(cleaned_line)
                 else:
                     self._raise_error("Unrecognized line format")
+        if self.start_zone is None or self.end_zone is None:
+            self._raise_error("A map must have both start and end zone")
 
         return NetworkMap(
             self.nb_drones,
