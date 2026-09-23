@@ -28,7 +28,7 @@ class MapParser:
                 self._raise_error("Drone count must be a positive integer")
             self.nb_drones = num_drones
         except (IndexError, ValueError):
-            self._raise_error("Invalid drone count in header;"
+            self._raise_error("Invalid drone count in header; "
                               "expected a positive integer")
 
     def _raise_error(self, message: str) -> None:
@@ -40,57 +40,30 @@ class MapParser:
 
     def _parse_zone(self, line: str) -> None:
         prefix, body = line.split(":", 1)  # list prefix, body
-        properties = body.split()  # name, x, y, metadata
         prefix = prefix.strip()  # just prefix
+        body = body.strip()
 
-        if len(properties) < 3:
-            self._raise_error("Zone definition requires"
-                              " at least a name, x, and y coordinate")
+        has_open = "[" in body
+        has_close = "]" in body
 
-        zone_name = properties[0].strip("\"'")
-        if "-" in zone_name:
-            self._raise_error("Zone name must not contain '-'")
-        if zone_name in self.parsed_zones:
-            self._raise_error("Zone name must be unique")
-        if '"' in properties[1] or "'" in properties[1]:
-            self._raise_error("Zone name must not contain spaces")
-
-        x_coord = 0
-        y_coord = 0
-        try:
-            x_coord = int(properties[1])
-            y_coord = int(properties[2])
-        except ValueError:
-            self._raise_error("Invalid x or y coordinate -"
-                              " they must be integers")
-        if prefix == "start_hub":
-            if self.start_zone is not None:
-                self._raise_error("Start hub already exists.")
-            else:
-                self.start_zone = zone_name
-        elif prefix == "end_hub":
-            if self.end_zone is not None:
-                self._raise_error("End hub already exists.")
-            else:
-                self.end_zone = zone_name
+        if has_open != has_close:
+            self._raise_error("Invalid bracket syntax; expected '[metadata]'")
 
         max_drones = 1
         zone_type = "normal"
         color = None
-        has_open = "[" in body
-        has_close = "]" in body
-        if ((len(properties) > 3 and not (has_open and has_close))
-                or (has_open != has_close)):
-            self._raise_error("Invalid syntax; expected "
-                              "'hub: <name> <x> <y> [metadata]'")
+
         if has_open and has_close:
             start = body.find("[") + 1
             end = body.rfind("]")
             if start > end:
                 self._raise_error("Malformed bracket structure")
-            metadata = body[start:end]
+            metadata = body[start:end].strip()
             if not metadata:
                 self._raise_error("Metadata brackets cannot be empty")
+
+            if body[end + 1:].strip():
+                self._raise_error("Unexpected content after metadata")
 
             parsed_metadata = metadata.split()
             for pair in parsed_metadata:
@@ -120,6 +93,41 @@ class MapParser:
                                           "be positive integer")
                 else:
                     self._raise_error("Invalid key for metadata")
+            core_part = body[:start-1].strip()
+        else:
+            core_part = body.strip()
+        properties = core_part.split()
+        if len(properties) < 3:
+            self._raise_error("Zone definition requires at "
+                              "least a name, x, and y coordinate")
+        elif len(properties) > 3:
+            self._raise_error("Invalid zone definition: unexpected extra "
+                              "parameters or spaces in name")
+        zone_name = properties[0].strip("\"'")
+        if "-" in zone_name:
+            self._raise_error("Zone name must not contain '-'")
+        if zone_name in self.parsed_zones:
+            self._raise_error("Zone name must be unique")
+
+        x_coord = 0
+        y_coord = 0
+        try:
+            x_coord = int(properties[1])
+            y_coord = int(properties[2])
+        except ValueError:
+            self._raise_error("Invalid x or y coordinate -"
+                              " they must be integers")
+        if prefix == "start_hub":
+            if self.start_zone is not None:
+                self._raise_error("Start hub already exists.")
+            else:
+                self.start_zone = zone_name
+        elif prefix == "end_hub":
+            if self.end_zone is not None:
+                self._raise_error("End hub already exists.")
+            else:
+                self.end_zone = zone_name
+
         new_zone = Zone(
             name=zone_name,
             x=x_coord,
@@ -151,6 +159,7 @@ class MapParser:
             metadata = body[start+1:end]
             if not metadata:
                 self._raise_error("Metadata brackets cannot be empty")
+
             connection_part = body[:start].strip()
 
             if body[end + 1:].strip():
@@ -159,7 +168,7 @@ class MapParser:
             parsed_metadata = metadata.split()
             for pair in parsed_metadata:
                 if "=" not in pair:
-                    self._raise_error(f"Invalid metadata format '{pair}', "
+                    self._raise_error(f"Invalid metadata format '{pair}'; "
                                       f"expected key=value")
                 key, value = pair.split("=", 1)
                 if value == "":
@@ -178,6 +187,10 @@ class MapParser:
                                       "expected 'max_link_capacity'")
         else:
             connection_part = body.strip()
+
+        if len(connection_part.split()) > 1:
+            self._raise_error("Unexpected extra text in connection definition"
+                              " or no '-' in connection definition")
 
         connection_zones = connection_part.split("-")
         if (len(connection_zones) != 2
