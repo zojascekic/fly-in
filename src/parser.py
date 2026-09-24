@@ -3,42 +3,94 @@ from exceptions import MapParsingError
 
 
 class MapParser:
+    """Parser for network map definition files.
+
+    Handles reading, tokenizing, and validating network map files containing
+    header parameters, zone definitions, and bidirectional connection links.
+
+    Attributes:
+        file_path: The file system path to the network map definition file.
+    """
     def __init__(self, file_path: str) -> None:
+        """Initializes the MapParser with a target file path and default state.
+
+        Args:
+            file_path: Path to the network map definition file to parse.
+        """
         self.file_path = file_path
-        self.current_line_num: int = 0
-        self.line_content: str = ""
+        self._current_line_num: int = 0
+        self._line_content: str = ""
 
-        self.nb_drones: int | None = None
-        self.start_zone: str | None = None
-        self.end_zone: str | None = None
+        self._nb_drones: int | None = None
+        self._start_zone: str | None = None
+        self._end_zone: str | None = None
 
-        self.parsed_zones: dict[str, Zone] = {}
-        self.parsed_connections: list[Connection] = []
-        self.registered_edges: set[tuple[str, str]] = set()
+        self._parsed_zones: dict[str, Zone] = {}
+        self._parsed_connections: list[Connection] = []
+        self._registered_edges: set[tuple[str, str]] = set()
 
     def _clean_line(self, line: str) -> str:
+        """Strips inline comments and surrounding whitespace from a raw line.
+
+        Args:
+            line: The raw string read directly from the map file.
+
+        Returns:
+            A cleaned string with comments removed and extra spaces stripped.
+        """
         line_without_comm = line.split("#", 1)
         clean_line = line_without_comm[0].strip()
         return clean_line
 
     def _parse_header(self, line: str) -> None:
+        """Parses and validates the drone count header line.
+
+        Args:
+            line: Cleaned header line (e.g., 'nb_drones: 4').
+
+        Raises:
+            MapParsingError: If the drone count is non-integer, missing, or
+                not a positive integer.
+        """
         try:
             num_drones = int(line.split(":")[1].strip())
             if num_drones <= 0:
                 self._raise_error("Drone count must be a positive integer")
-            self.nb_drones = num_drones
+            self._nb_drones = num_drones
         except (IndexError, ValueError):
             self._raise_error("Invalid drone count in header; "
                               "expected a positive integer")
 
     def _raise_error(self, message: str) -> None:
+        """Raises a MapParsingError with contextual line information.
+
+        Args:
+            message: Explanation of the parsing or validation failure.
+
+        Raises:
+            MapParsingError: Always raised with current line context.
+        """
         raise MapParsingError(
              message,
-             self.current_line_num,
-             self.line_content
+             self._current_line_num,
+             self._line_content
              )
 
     def _parse_zone(self, line: str) -> None:
+        """Parses and validates a zone definition line and stores the zone.
+
+        Extracts positional zone arguments (name, x, y) as well as optional
+        bracketed metadata key-value pairs (color, zone type, max_drones).
+
+        Args:
+            line: Cleaned line containing a hub definition.
+
+        Raises:
+            MapParsingError: If syntax is invalid, brackets are malformed,
+                coordinates/metadata are wrong types, or zone
+                rules are violated (e.g., duplicate names,
+                missing/duplicate start/end hubs).
+        """
         prefix, body = line.split(":", 1)  # list prefix, body
         prefix = prefix.strip()  # just prefix
         body = body.strip()
@@ -106,7 +158,7 @@ class MapParser:
         zone_name = properties[0].strip("\"'")
         if "-" in zone_name:
             self._raise_error("Zone name must not contain '-'")
-        if zone_name in self.parsed_zones:
+        if zone_name in self._parsed_zones:
             self._raise_error("Zone name must be unique")
 
         x_coord = 0
@@ -118,15 +170,15 @@ class MapParser:
             self._raise_error("Invalid x or y coordinate -"
                               " they must be integers")
         if prefix == "start_hub":
-            if self.start_zone is not None:
+            if self._start_zone is not None:
                 self._raise_error("Start hub already exists.")
             else:
-                self.start_zone = zone_name
+                self._start_zone = zone_name
         elif prefix == "end_hub":
-            if self.end_zone is not None:
+            if self._end_zone is not None:
                 self._raise_error("End hub already exists.")
             else:
-                self.end_zone = zone_name
+                self._end_zone = zone_name
 
         new_zone = Zone(
             name=zone_name,
@@ -138,9 +190,23 @@ class MapParser:
             zone_type=ZoneType[zone_type.upper()],
             color=color
         )
-        self.parsed_zones[zone_name] = new_zone
+        self._parsed_zones[zone_name] = new_zone
 
     def _parse_connection(self, line: str) -> None:
+        """Parses and validates a connection line and stores the link.
+
+        Validates connection formatting, ensures both referenced zones exist,
+        prevents self-loops/duplicates, and extracts optional
+        link capacity metadata.
+
+        Args:
+            line: Cleaned line defining a connection between two zones.
+
+        Raises:
+            MapParsingError: If connection format is invalid, zones
+                            are unregistered, a self-connection/duplicate
+                            is declared, or capacity is non-positive.
+        """
         _, body = line.split(":", 1)  # list prefix, body
         body = body.strip()
 
@@ -200,7 +266,7 @@ class MapParser:
 
         name1, name2 = connection_zones[0].strip(), connection_zones[1].strip()
 
-        if name1 not in self.parsed_zones or name2 not in self.parsed_zones:
+        if name1 not in self._parsed_zones or name2 not in self._parsed_zones:
             self._raise_error("Zone name in connection is not registered")
         elif name1 == name2:
             self._raise_error("Self-connecting edges are not allowed")
@@ -208,7 +274,7 @@ class MapParser:
         duplicate_exists = any(
             (conn.zone1 == name1 and conn.zone2 == name2) or
             (conn.zone1 == name2 and conn.zone2 == name1)
-            for conn in self.parsed_connections
+            for conn in self._parsed_connections
         )
         if duplicate_exists:
             self._raise_error("Connection already exists")
@@ -217,17 +283,30 @@ class MapParser:
                                     zone2=name2,
                                     max_link_capacity=max_link_capacity
                                     )
-        self.parsed_connections.append(new_connection)
+        self._parsed_connections.append(new_connection)
 
     def parse(self) -> NetworkMap:
+        """Reads the map file line-by-line and constructs a
+        NetworkMap instance.
+
+        Returns:
+            NetworkMap: The fully populated and validated map object containing
+                        drone count, start/end zones, zones dictionary,
+                        and connections list.
+
+        Raises:
+            MapParsingError: If any line in the map file fails structural or
+            logical validation.
+            FileNotFoundError: If the specified `file_path` cannot be opened.
+        """
         with open(self.file_path) as file:
             for line in file:
-                self.current_line_num += 1
-                self.line_content = line
+                self._current_line_num += 1
+                self._line_content = line
                 cleaned_line = self._clean_line(line)
                 if not cleaned_line:
                     continue
-                if self.nb_drones is None:
+                if self._nb_drones is None:
                     if cleaned_line.startswith("nb_drones:"):
                         self._parse_header(cleaned_line)
                     else:
@@ -241,13 +320,13 @@ class MapParser:
                     self._parse_connection(cleaned_line)
                 else:
                     self._raise_error("Unrecognized line format")
-        if self.start_zone is None or self.end_zone is None:
+        if self._start_zone is None or self._end_zone is None:
             self._raise_error("A map must have both start and end zone")
 
         return NetworkMap(
-            self.nb_drones,
-            self.start_zone,
-            self.end_zone,
-            self.parsed_zones,
-            self.parsed_connections
+            nb_drones=self._nb_drones,
+            start_zone=self._start_zone,
+            end_zone=self._end_zone,
+            zones_dict=self._parsed_zones,
+            connections_list=self._parsed_connections
         )

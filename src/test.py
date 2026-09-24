@@ -17,15 +17,15 @@ def run_parser_on_file(file_path: str) -> None:
         parser.parse()
 
         print("✅ Parsing Successful!\n")
-        print(f"Start Zone : {parser.start_zone}")
-        print(f"End Zone   : {parser.end_zone}")
-        print(f"Zones ({len(parser.parsed_zones)}):")
-        for zone_name, zone in parser.parsed_zones.items():
+        print(f"Start Zone : {parser._start_zone}")
+        print(f"End Zone   : {parser._end_zone}")
+        print(f"Zones ({len(parser._parsed_zones)}):")
+        for zone_name, zone in parser._parsed_zones.items():
             print(f"  • {zone_name}: type={zone.zone_type.name}, "
                   f"max_drones={zone.max_drones}, color={zone.color}")
 
-        print(f"\nConnections ({len(parser.parsed_connections)}):")
-        for conn in parser.parsed_connections:
+        print(f"\nConnections ({len(parser._parsed_connections)}):")
+        for conn in parser._parsed_connections:
             print(f"  • {conn.zone1} <-> {conn.zone2} "
                   f"(max_capacity={conn.max_link_capacity})")
 
