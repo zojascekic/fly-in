@@ -164,3 +164,21 @@ class NetworkMap:
         if zone_object.zone_type == ZoneType.RESTRICTED:
             return 2
         return 1
+
+
+@dataclass
+class Path:
+    nodes: list[str]
+    cost: int
+    bottleneck_capacity: int = 1
+    assigned_drones: list[int] = field(default_factory=list)
+
+    def length(self) -> int:
+        return len(self.nodes) - 1
+
+    def est_completion_time(self) -> int:
+        if not self.assigned_drones:
+            return 0
+        batches = ((len(self.assigned_drones) + self.bottleneck_capacity - 1)
+                   // self.bottleneck_capacity)
+        return self.cost + batches - 1

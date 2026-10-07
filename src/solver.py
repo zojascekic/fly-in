@@ -1,4 +1,5 @@
 from models import NetworkMap, Zone, Connection, ZoneType
+from collections import deque
 
 
 class GraphFilter:
@@ -20,7 +21,39 @@ class GraphFilter:
                 self._filtered_connections.append(connection)
 
     def _build_filtered_adjacency(self) -> None:
-        
+        for zone_name in self._filtered_zones:
+            self._adjacency[zone_name] = []
+        for connection in self._filtered_connections:
+            self._adjacency[connection.zone1].append(connection.zone2)
+            self._adjacency[connection.zone2].append(connection.zone1)
 
-    # def _validate_reachability(self) -> bool
-    # def filter_graph(self) -> bool:
+    def _validate_reachability(self) -> bool:
+        start_hub = self._original_map.start_zone
+        end_hub = self._original_map.end_zone
+
+        if (start_hub not in self._adjacency
+                or end_hub not in self._adjacency):
+            return False
+        queue = deque([start_hub])
+        visited = {start_hub}
+
+        while queue:
+            current = queue.popleft()
+            if current == end_hub:
+                return True
+
+            neighbors = self._adjacency[current]
+            for neighbor in neighbors:
+                if neighbor not in visited:
+                    visited.add(neighbor)
+                    queue.append(neighbor)
+        return False
+
+    def filter_graph(self) -> bool:
+        self._filter_blocked_zones()
+        if (self._original_map.start_zone not in self._filtered_zones
+                or self._original_map.end_zone not in self._filtered_zones):
+            return False
+        self._filter_connections()
+        self._build_filtered_adjacency()
+        return self._validate_reachability()
