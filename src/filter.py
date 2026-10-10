@@ -57,3 +57,19 @@ class GraphFilter:
         self._filter_connections()
         self._build_filtered_adjacency()
         return self._validate_reachability()
+
+    def get_zone_capacity(self, zone_name: str) -> int:
+        return self._filtered_zones[zone_name].max_drones
+
+    def get_link_capacity(self, zone1: str, zone2: str) -> int:
+        for conn in self._filtered_connections:
+            if ((conn.zone1 == zone1 and conn.zone2 == zone2) or
+                    (conn.zone1 == zone2 and conn.zone2 == zone1)):
+                return conn.max_link_capacity
+        return 1
+
+    def get_neighbors(self, zone_name: str) -> list[str]:
+        return self._adjacency.get(zone_name, [])
+
+    def get_zone_type(self, zone_name: str) -> ZoneType:
+        return self._filtered_zones[zone_name].zone_type

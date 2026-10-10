@@ -169,14 +169,14 @@ class NetworkMap:
 @dataclass
 class Path:
     nodes: list[str]
-    cost: int
+    cost: float
     bottleneck_capacity: int = 1
     assigned_drones: list[int] = field(default_factory=list)
 
     def length(self) -> int:
         return len(self.nodes) - 1
 
-    def est_completion_time(self) -> int:
+    def est_completion_time(self) -> float:
         if not self.assigned_drones:
             return 0
         batches = ((len(self.assigned_drones) + self.bottleneck_capacity - 1)
