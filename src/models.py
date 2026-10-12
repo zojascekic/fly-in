@@ -168,15 +168,39 @@ class NetworkMap:
 
 @dataclass
 class Path:
+    """Represents a specific route for drone logistics, including nodes,
+    cost, and fleet assignments.
+
+    Attributes:
+        nodes (list[str]): A sequential list of zone
+                          identifiers forming the path.
+        cost (float): The base transit cost to traverse the path.
+        bottleneck_capacity (int): The maximum number of drones
+                                  that can transit bottlenecks simultaneously.
+        assigned_drones (list[int]): A list tracking drones
+                                    assigned to this path.
+    """
     nodes: list[str]
     cost: float
     bottleneck_capacity: int = 1
     assigned_drones: list[int] = field(default_factory=list)
 
     def length(self) -> int:
+        """Calculates the number of link segments (edges) in the path.
+
+        Returns:
+            The number of edges (nodes count minus 1).
+        """
         return len(self.nodes) - 1
 
     def est_completion_time(self) -> float:
+        """Estimates the total completion time for the assigned drones
+        based on bottlenecks and batches.
+
+        Returns:
+            The estimated completion time as a float,
+            or 0 if no drones are assigned.
+        """
         if not self.assigned_drones:
             return 0
         batches = ((len(self.assigned_drones) + self.bottleneck_capacity - 1)

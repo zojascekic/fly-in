@@ -4,6 +4,17 @@ import heapq
 
 
 class Solver:
+    """A macro-level pathfinder and fleet distributor
+    for a drone logistics system.
+
+    Attributes:
+        filtered_graph (GraphFilter): The filtered map graph
+                                      containing capacities.
+        start_zone (str): The starting node/zone identifier for the drones.
+        end_zone (str): The destination node/zone identifier for the drones.
+        total_drones (int): The total size of the drone
+                            fleet available for routing.
+    """
     def __init__(
             self,
             filtered_graph: GraphFilter,
@@ -11,17 +22,44 @@ class Solver:
             end_zone: str,
             total_drones: int
     ) -> None:
+        """Initializes the Solver with the graph, route terminals,
+        and fleet size.
+
+        Args:
+            filtered_graph: The filtered map graph containing
+            zone and link details.
+            start_zone: The starting zone identifier.
+            end_zone: The destination zone identifier.
+            total_drones: The total number of drones available in the fleet.
+        """
         self.graph: GraphFilter = filtered_graph
         self.start_zone: str = start_zone
         self.end_zone: str = end_zone
         self.total_drones: int = total_drones
 
     def _get_transit_cost(self, zone_type: ZoneType) -> int:
+        """Determines the transit cost to cross a given zone type.
+
+        Args:
+            zone_type: The classification type of the target zone.
+
+        Returns:
+            2 if the zone_type is RESTRICTED, otherwise 1.
+        """
         if zone_type == ZoneType.RESTRICTED:
             return 2
         return 1
 
     def _calculate_bottleneck(self, node_sequence: list[str]) -> int:
+        """Calculates the minimum capacity bottleneck across a
+        sequence of nodes and links.
+
+        Args:
+            node_sequence: A sequential list of zone names representing a path.
+
+        Returns:
+            The minimum capacity found across all zones and connecting links.
+        """
         if not node_sequence:
             return 1
         capacities = []
@@ -40,6 +78,16 @@ class Solver:
             self,
             edge_penalties: dict[tuple[str, str], float] | None = None
             ) -> Path | None:
+        """Performs a Dijkstra search with dynamic edge penalties
+        to find a single path.
+
+        Args:
+            edge_penalties: A dictionary tracking extra cost
+            penalties for specific edges to encourage route diversity.
+
+        Returns:
+            The discovered Path object if a route exists, otherwise None.
+        """
         if edge_penalties is None:
             edge_penalties = {}
 
@@ -82,6 +130,17 @@ class Solver:
             max_paths: int = 10,
             total_fleet_size: int | None = None
             ) -> list[Path]:
+        """Generates multiple non-overlapping candidate paths
+        using penalised routing.
+
+        Args:
+            max_paths: The maximum number of paths to attempt to discover.
+            total_fleet_size: The fleet size threshold used
+            for early stopping if aggregate capacity is met. Defaults to None.
+
+        Returns:
+            A list of discovered candidate Path objects.
+        """
         candidate_paths: list[Path] = []
         edge_penalties: dict[tuple[str, str], float] = {}
 
@@ -103,5 +162,46 @@ class Solver:
                 edge_penalties[(v, u)] = edge_penalties.get((v, u), 0.0) + 10
         return candidate_paths
 
-    # def distribute_fleet(self) -> None
-    # def solve(self) -> None
+    def distribute_fleet(
+            self,
+            paths: list[Path],
+            total_fleet_size: int
+            ) -> dict[Path, int]:
+        """Greedily distributes the drone fleet across
+        candidate paths based on bottlenecks.
+
+        Args:
+            paths: The list of available candidate paths.
+            total_fleet_size: The total number of drones available to allocate.
+
+        Returns:
+            A dictionary mapping each Path object to its assigned drone count.
+        """
+        result: dict[Path, int] = {}
+        num_drones = total_fleet_size
+
+        for path in paths:
+            bot_cap = path.bottleneck_capacity
+            num_to_assign = bot_cap if bot_cap < num_drones else num_drones
+            result[path] = num_to_assign
+            num_drones -= num_to_assign
+            if num_drones == 0:
+                break
+        return result
+
+    def solve(self, max_paths: int = 10) -> dict:
+        """Executes the full solving pipeline: path
+        discovery and fleet distribution.
+
+        Args:
+            max_paths: The maximum number of candidate paths to explore.
+        Returns:
+            A dictionary containing the discovered 'paths'
+            list and the 'distribution' plan.
+        """
+        paths = self.find_candidate_paths(max_paths, self.total_drones)
+        distribution = self.distribute_fleet(paths, self.total_drones)
+        return {
+            "paths": paths,
+            "distribution": distribution
+        }
