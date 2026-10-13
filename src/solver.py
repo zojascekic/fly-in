@@ -1,6 +1,7 @@
 from filter import GraphFilter
 from models import ZoneType, Path
 import heapq
+from typing import Any
 
 
 class Solver:
@@ -189,7 +190,7 @@ class Solver:
                 break
         return result
 
-    def solve(self, max_paths: int = 10) -> dict:
+    def solve(self, max_paths: int = 10) -> dict[str, Any]:
         """Executes the full solving pipeline: path
         discovery and fleet distribution.
 
