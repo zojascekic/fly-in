@@ -32,22 +32,27 @@ class DroneSimulator:
                     "id": drone_id_counter,
                     "path": path,
                     "node_index": 0,
-                    "current_zone": path.nodes[0],
+                    "current_zone": path.nodes[0].name,
                     "status": DroneStatus.ACTIVE,
                     "transit_turns_remaining": 0
                 }
                 self.drones.append(drone_state)
                 drone_id_counter += 1
 
-    def step(self) -> None:
+    def step(self) -> list[str]:
+        out_str = []
         remaining_drones = []
 
         for drone in self.drones:
             assigned_path = drone["path"]
+
             if drone["status"] == DroneStatus.IN_TRANSIT:
                 drone["transit_turns_remaining"] -= 1
+                out_str.append(f"D{drone['id']}-{drone['current_zone']}")
                 if drone["transit_turns_remaining"] <= 0:
                     drone["status"] = DroneStatus.ACTIVE
+                    curr_zone = assigned_path.nodes[drone["node_index"]]
+                    drone["current_zone"] = curr_zone.name
 
             elif (drone["status"] == DroneStatus.ACTIVE
                     or drone["status"] == DroneStatus.WAITING):
@@ -70,17 +75,24 @@ class DroneSimulator:
                             remaining_drones.append(drone)
                             continue
 
+                    leaving_node = assigned_path.nodes[drone["node_index"]]
                     drone["node_index"] += 1
-                    drone["current_zone"] = next_dest
 
                     if next_dest.type == ZoneType.RESTRICTED:
                         drone["status"] = DroneStatus.IN_TRANSIT
                         drone["transit_turns_remaining"] = 2
+                        connection_name = (f"{leaving_node.name}-"
+                                           f"{next_dest.name}")
+                        drone["current_zone"] = connection_name
+                        out_str.append(f"D{drone['id']}-{connection_name}")
                     else:
                         drone["status"] = DroneStatus.ACTIVE
+                        drone["current_zone"] = next_dest
+                        out_str.append(f"D{drone['id']}-{next_dest.name}")
 
             if drone["node_index"] >= len(drone["path"].nodes) - 1:
                 drone["status"] = DroneStatus.COMPLETED
+                out_str.append(f"D{drone['id']}-goal")
                 self.completed_drones.append(drone)
             else:
                 if (drone not in remaining_drones
@@ -88,18 +100,16 @@ class DroneSimulator:
                     remaining_drones.append(drone)
         self.drones = remaining_drones
         self.current_turn += 1
+        return out_str
 
     def run(self, max_turns: int = 500) -> None:
         print(f"Starting Drone Simulation with {len(self.drones)} drones...")
-        while self.drones and self.current_turn < max_turns:
-            print(f"\n--- Turn {self.current_turn} ---")
-            self.step()
-            for drone in self.drones:
-                print(f"  - Drone {drone.get('id', 'N/A')}: Node Index {drone['node_index']}, Status {drone['status']}")
-        if not self.drones:
-            print(f"\nSimulation completed successfully in {self.current_turn} turns!")
-            print(f"Total deliveries completed: {len(self.completed_drones)}")
-        else:
-            print(f"\nSimulation halted: Reached max turn limit ({max_turns}).")
-            print(f"Completed: {len(self.completed_drones)} | Still Active/Waiting: {len(self.drones)}")
+        while self.drones:
+            turn_outputs = self.step()
+
+            if turn_outputs:
+                print(" ".join(turn_outputs))
+        print(f"All drones completed! Simulation "
+              f"finished in {self.current_turn} turns.")
+
     # def _resolve_movements(self) -> None:
