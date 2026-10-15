@@ -111,5 +111,3 @@ class DroneSimulator:
                 print(" ".join(turn_outputs))
         print(f"All drones completed! Simulation "
               f"finished in {self.current_turn} turns.")
-
-    # def _resolve_movements(self) -> None:
