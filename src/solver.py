@@ -143,31 +143,35 @@ class Solver:
             A list of discovered candidate Path objects.
         """
         candidate_paths: list[Path] = []
-        edge_penalties: dict[tuple[str, str], float] = {}
+        edge_penal: dict[tuple[str, str], float] = {}
 
         for _ in range(max_paths):
-            path = self._dijkstra_search(edge_penalties)
+            path = self._dijkstra_search(edge_penal)
 
             if not path:
                 break
 
+            # candidate_paths.append(path)
+            # if total_fleet_size is not None:
+            #     total_cap = sum(p.bottleneck_capacity for p
+            # in candidate_paths)
+            #     if total_cap >= total_fleet_size:
+            #         break
+            if any(p.nodes == path.nodes for p in candidate_paths):
+                for i in range(len(path.nodes) - 1):
+                    u = path.nodes[i]
+                    v = path.nodes[i + 1]
+                    edge_penal[(u, v)] = edge_penal.get((u, v), 0.0) + 10
+                    edge_penal[(v, u)] = edge_penal.get((v, u), 0.0) + 10
+                continue
             candidate_paths.append(path)
-            if total_fleet_size is not None:
-                total_cap = sum(p.bottleneck_capacity for p in candidate_paths)
-                if total_cap >= total_fleet_size:
-                    break
-            for i in range(len(path.nodes) - 1):
-                u = path.nodes[i]
-                v = path.nodes[i + 1]
-                edge_penalties[(u, v)] = edge_penalties.get((u, v), 0.0) + 10
-                edge_penalties[(v, u)] = edge_penalties.get((v, u), 0.0) + 10
         return candidate_paths
 
     def distribute_fleet(
-            self,
-            paths: list[Path],
-            total_fleet_size: int
-            ) -> dict[Path, int]:
+                self,
+                paths: list[Path],
+                total_fleet_size: int
+                ) -> dict[Path, int]:
         """Greedily distributes the drone fleet across
         candidate paths based on bottlenecks.
 
@@ -184,11 +188,39 @@ class Solver:
         for path in paths:
             bot_cap = path.bottleneck_capacity
             num_to_assign = bot_cap if bot_cap < num_drones else num_drones
-            result[path] = num_to_assign
+            result[path] = result.get(path, 0) + num_to_assign
             num_drones -= num_to_assign
             if num_drones == 0:
                 break
         return result
+
+    # def distribute_fleet(
+    #         self,
+    #         paths: list[Path],
+    #         total_fleet_size: int
+    #         ) -> dict[Path, int]:
+    #     """Greedily distributes the drone fleet across
+    #     candidate paths based on bottlenecks.
+
+    #     Args:
+    #         paths: The list of available candidate paths.
+    #         total_fleet_size: The total number of drones available to allocate.
+
+    #     Returns:
+    #         A dictionary mapping each Path object to its assigned drone count.
+    #     """
+    #     result: dict[Path, int] = {}
+    #     num_drones = total_fleet_size
+
+    #     for path in paths:
+    #         bot_cap = path.bottleneck_capacity
+    #         num_to_assign = bot_cap if bot_cap < num_drones else num_drones
+    #         result[path] = result.get(path, 0) + num_to_assign
+
+    #         num_drones -= num_to_assign
+    #         if num_drones == 0:
+    #             break
+    #     return result
 
     def solve(self, max_paths: int = 10) -> dict[str, Any]:
         """Executes the full solving pipeline: path

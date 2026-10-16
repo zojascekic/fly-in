@@ -185,6 +185,17 @@ class Path:
     bottleneck_capacity: int = 1
     assigned_drones: list[int] = field(default_factory=list)
 
+    def __hash__(self) -> int:
+        """Converts the node list into an immutable tuple so Path
+        can be hashed."""
+        return hash(tuple(self.nodes))
+
+    def __eq__(self, other: object) -> bool:
+        """Defines equality between two Path objects."""
+        if not isinstance(other, Path):
+            return False
+        return self.nodes == other.nodes
+
     def length(self) -> int:
         """Calculates the number of link segments (edges) in the path.
 

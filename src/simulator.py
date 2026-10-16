@@ -32,7 +32,7 @@ class DroneSimulator:
                     "id": drone_id_counter,
                     "path": path,
                     "node_index": 0,
-                    "current_zone": path.nodes[0].name,
+                    "current_zone": path.nodes[0],
                     "status": DroneStatus.ACTIVE,
                     "transit_turns_remaining": 0
                 }
