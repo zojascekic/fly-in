@@ -23,8 +23,9 @@ class DroneSimulator:
         self.drones: list[dict[str, Any]] = []
         self.completed_drones: list[dict[str, Any]] = []
 
-        drone_id_counter = 0
         distribution = solution_plan.get("distribution", {})
+
+        drone_id_counter = 1
 
         for path, count in distribution.items():
             for _ in range(count):
