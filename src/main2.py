@@ -54,6 +54,7 @@ def main() -> None:
         simulator = DroneSimulator(
             solution_plan=solution_plan,
             graph=graph_filter,
+            end_zone=network_map.end_zone
         )
 
         if args.gui:

@@ -196,6 +196,7 @@ class Solver:
             )
             counts[best] += 1
         return {p: c for p, c in zip(paths, counts) if c > 0}
+
         # result: dict[Path, int] = {}
         # num_drones = total_fleet_size
 
