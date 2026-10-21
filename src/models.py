@@ -17,6 +17,13 @@ class ZoneType(Enum):
     BLOCKED = "blocked"
 
 
+class DroneStatus(str, Enum):
+    ACTIVE = "ACTIVE"
+    IN_TRANSIT = "IN_TRANSIT"
+    WAITING = "waiting"
+    COMPLETED = "COMPLETED"
+
+
 @dataclass
 class Zone:
     """Represents a coordinate node within the fly-in routing network.
@@ -69,9 +76,60 @@ class Drone:
                      drone is currently moving toward.
     """
     id: int
-    current_zone: str
-    turns_remaining: int = 0
+    path: "Path"
+    node_index: int = 0
+    current_zone: str = ""
+    status: DroneStatus = DroneStatus.ACTIVE
     target_zone: str | None = None
+    link: frozenset[str] | None = None
+
+    def __post_init__(self) -> None:
+        if not self.current_zone:
+            self.current_zone = self.path.nodes[0]
+
+    @property
+    def has_next(self) -> bool:
+        return self.node_index + 1 < len(self.path.nodes)
+
+    @property
+    def next_zone(self) -> str:
+        return self.path.nodes[self.node_index + 1]
+
+    @property
+    def remaining_steps(self) -> int:
+        return len(self.path.nodes) - 1 - self.node_index
+
+    @property
+    def occupied_zone(self) -> str:
+        if self.status == DroneStatus.IN_TRANSIT and self.target_zone:
+            return self.target_zone
+        return self.current_zone
+
+    def wait(self) -> None:
+        self.status = DroneStatus.WAITING
+
+    def depart(self, restricted: bool) -> str:
+        next = self.next_zone
+        link = frozenset((self.current_zone, next))
+        if restricted:
+            output = f"D{self.id}-{self.current_zone}-{next}"
+            self.status = DroneStatus.IN_TRANSIT
+            self.target_zone = next
+            self.link = link
+        else:
+            output = f"D{self.id}-{next}"
+            self.status = DroneStatus.ACTIVE
+            self.current_zone = next
+        self.node_index += 1
+        return output
+
+    def land(self) -> str:
+        assert self.target_zone is not None
+        self.current_zone = self.target_zone
+        self.target_zone = None
+        self.link = None
+        self.status = DroneStatus.ACTIVE
+        return f"D{self.id}-{self.current_zone}"
 
 
 @dataclass

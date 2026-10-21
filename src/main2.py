@@ -58,7 +58,8 @@ def main() -> None:
         )
 
         if args.gui:
-            print("GUI mode not implemented yet.", file=sys.stderr)
+            from visualizer import PygameVisualizer
+            PygameVisualizer(simulator, network_map).run()
         else:
             simulator.run()
 
