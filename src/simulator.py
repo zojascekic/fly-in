@@ -39,48 +39,37 @@ class DroneSimulator:
                 link_use[drone.link] = link_use.get(drone.link, 0) + 1
         return occupancy, link_use
 
-    # def _land_flying(self, moves: list[str]) -> set[int]:
-    #     landed: set[int] = set()
-    #     for drone in self.drones:
-    #         if drone["status"] == DroneStatus.IN_TRANSIT:
-    #             drone["current_zone"] = drone["target"]
-    #             drone["status"] = DroneStatus.ACTIVE
-    #             landed.add(drone["id"])
-    #             moves.append(f"D{drone['id']}-{drone['current_zone']}")
-    #     return landed
-
     def _can_enter(
             self,
             curr: str,
-            next: str,
+            nxt: str,
             occupancy: dict[str, int],
             link_use: dict[frozenset[str], int]
             ) -> bool:
-        link = frozenset((curr, next))
-        if link_use.get(link, 0) >= self.graph.get_link_capacity(curr, next):
+        link = frozenset((curr, nxt))
+        if link_use.get(link, 0) >= self.graph.get_link_capacity(curr, nxt):
             return False
-        if next == self._end:
+        if nxt == self._end:
             return True
-        return occupancy.get(next, 0) < self.graph.get_zone_capacity(next)
+        return occupancy.get(nxt, 0) < self.graph.get_zone_capacity(nxt)
 
     def _try_move(
             self,
             drone: Drone,
             occupancy: dict[str, int],
             link_use: dict[frozenset[str], int],
-            moves: list[str],
             ) -> str | None:
         if not drone.has_next:
             return None
-        curr, next = drone.current_zone, drone.next_zone
-        if not self._can_enter(curr, next, occupancy, link_use):
+        curr, nxt = drone.current_zone, drone.next_zone
+        if not self._can_enter(curr, nxt, occupancy, link_use):
             drone.wait()
             return None
-        link = frozenset((curr, next))
+        link = frozenset((curr, nxt))
         occupancy[curr] -= 1
-        occupancy[next] = occupancy.get(next, 0) + 1
+        occupancy[nxt] = occupancy.get(nxt, 0) + 1
         link_use[link] = link_use.get(link, 0) + 1
-        restricted = self.graph.get_zone_type(next) == ZoneType.RESTRICTED
+        restricted = self.graph.get_zone_type(nxt) == ZoneType.RESTRICTED
         return drone.depart(restricted)
 
     def _retire_finished_drones(self) -> None:
@@ -99,13 +88,23 @@ class DroneSimulator:
         moves: list[tuple[int, str]] = []
         occupancy, link_use = self._snapshot_usage()
         landed: set[int] = set()
-        
-        for drone in self.drones:
-            self._try_move(drone, occupancy, link_use, moves)
 
+        for drone in self.drones:
+            if drone.status == DroneStatus.IN_TRANSIT:
+                moves.append((drone.id, drone.land()))
+                landed.add(drone.id)
+        movers = sorted(
+            (drone for drone in self.drones if drone.id not in landed),
+            key=lambda drone: drone.remaining_steps)
+        for drone in movers:
+            token = self._try_move(drone, occupancy, link_use)
+            if token is not None:
+                moves.append((drone.id, token))
+        self.last_occupancy = dict(occupancy)
+        self.last_link_use = dict(link_use)
         self._retire_finished_drones()
         self.current_turn += 1
-        return moves
+        return [token for _, token in sorted(moves)]
 
     def run(self) -> None:
         """Run turns until every drone is delivered.
@@ -115,10 +114,7 @@ class DroneSimulator:
         """
         while self.drones:
             moves = self.step()
-            in_flight = any(
-                d["status"] == DroneStatus.IN_TRANSIT for d in self.drones
-            )
-            if not moves and not in_flight:
+            if not moves:
                 raise RuntimeError("Deadlock: no drone can move")
             print(" ".join(moves))
         print(f"Total turns: {self.current_turn}", file=sys.stderr)
