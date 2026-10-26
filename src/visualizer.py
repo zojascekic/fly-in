@@ -6,11 +6,14 @@ not depend on how the simulator stores its drones internally.
 """
 import sys
 from dataclasses import dataclass
+from pathlib import Path
 
 import pygame  # type: ignore
 
 from models import NetworkMap, Zone, ZoneType
 from simulator import DroneSimulator
+
+ASSETS = Path(__file__).parent / "assets"
 
 Point = tuple[float, float]
 
@@ -103,6 +106,7 @@ class PygameVisualizer:
         self.deadlock = False
         self.progress = 0.0
         self.last_moves: list[str] = []
+        self.drone_img: pygame.Surface | None = None
 
     # ------------------------------------------------------------ layout
 
@@ -307,11 +311,22 @@ class PygameVisualizer:
             elif sprite.flying:
                 color = DRONE_FLYING
             center = (int(sprite.pos[0]), int(sprite.pos[1]))
-            pygame.draw.circle(screen, color, center, DRONE_RADIUS)
-            pygame.draw.circle(screen, BG, center, DRONE_RADIUS, 1)
-            self._text(
-                screen, small, str(sprite.drone_id), sprite.pos,
-                BG, center=True)
+
+            if self.drone_img is not None:
+                # colored ring under the image keeps the status visible
+                pygame.draw.circle(screen, color, center, DRONE_RADIUS + 2, 2)
+                rect = self.drone_img.get_rect(center=center)
+                screen.blit(self.drone_img, rect)
+                # number next to the image so it doesn't cover the picture
+                label_pos = (center[0] + DRONE_RADIUS + 4,
+                             center[1] - DRONE_RADIUS)
+                self._text(screen, small, str(sprite.drone_id),
+                           label_pos, color)
+            else:
+                pygame.draw.circle(screen, color, center, DRONE_RADIUS)
+                pygame.draw.circle(screen, BG, center, DRONE_RADIUS, 1)
+                self._text(screen, small, str(sprite.drone_id),
+                           sprite.pos, BG, center=True)
 
     def _draw_panel(
             self, screen: pygame.Surface, font: pygame.font.Font,
@@ -368,11 +383,20 @@ class PygameVisualizer:
             self.turn_duration = min(3.0, self.turn_duration * 1.25)
         return True
 
+    def _load_image(self, name: str, size: int) -> pygame.Surface | None:
+        """Load and scale an image, or return None if it can't be loaded."""
+        try:
+            img = pygame.image.load(str(ASSETS / name)).convert_alpha()
+        except (pygame.error, FileNotFoundError):
+            return None
+        return pygame.transform.smoothscale(img, (size, size))
+
     def run(self) -> None:
         """Open the window and run until the user closes it."""
         pygame.init()
         pygame.display.set_caption("Fly-in drone simulation")
         screen = pygame.display.set_mode((self.WIDTH, self.HEIGHT))
+        self.drone_img = self._load_image("drone.png", DRONE_RADIUS * 3)
         clock = pygame.time.Clock()
         font = pygame.font.Font(None, 22)
         small = pygame.font.Font(None, 17)
