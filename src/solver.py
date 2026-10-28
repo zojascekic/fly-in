@@ -38,18 +38,21 @@ class Solver:
         self.end_zone: str = end_zone
         self.total_drones: int = total_drones
 
-    def _get_transit_cost(self, zone_type: ZoneType) -> int:
+    def _get_transit_cost(self, zone_type: ZoneType) -> float:
         """Determines the transit cost to cross a given zone type.
 
         Args:
             zone_type: The classification type of the target zone.
 
         Returns:
-            2 if the zone_type is RESTRICTED, otherwise 1.
+            2 if the zone_type is RESTRICTED, 0.99 if the zone_type is PRIORITY
+            otherwise 1.
         """
         if zone_type == ZoneType.RESTRICTED:
-            return 2
-        return 1
+            return 2.0
+        if zone_type == ZoneType.PRIORITY:
+            return 0.99
+        return 1.0
 
     def _calculate_bottleneck(self, node_sequence: list[str]) -> int:
         """Calculates the minimum capacity bottleneck across a

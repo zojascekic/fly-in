@@ -118,11 +118,15 @@ class MapParser:
                 self._raise_error("Unexpected content after metadata")
 
             parsed_metadata = metadata.split()
+            seen_keys: set[str] = set()
             for pair in parsed_metadata:
                 if "=" not in pair:
                     self._raise_error(f"Invalid syntax for pair {pair}, "
                                       f"expected key=value")
                 key, value = pair.split("=", 1)
+                if key in seen_keys:
+                    self._raise_error(f"Duplicate metadata key '{key}'")
+                seen_keys.add(key)
                 if value == "":
                     self._raise_error("Metadata has to have key=value")
                 if key == "color":
@@ -302,7 +306,7 @@ class MapParser:
         with open(self.file_path) as file:
             for line in file:
                 self._current_line_num += 1
-                self._line_content = line
+                self._line_content = line.strip()
                 cleaned_line = self._clean_line(line)
                 if not cleaned_line:
                     continue
@@ -320,6 +324,8 @@ class MapParser:
                     self._parse_connection(cleaned_line)
                 else:
                     self._raise_error("Unrecognized line format")
+        if self._nb_drones is None:
+            self._raise_error("Map is empty: missing 'nb_drones:' line")
         if self._start_zone is None or self._end_zone is None:
             self._raise_error("A map must have both start and end zone")
 

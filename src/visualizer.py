@@ -8,7 +8,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-import pygame  # type: ignore
+import pygame
 
 from models import NetworkMap, Zone, ZoneType
 from simulator import DroneSimulator
@@ -104,6 +104,7 @@ class PygameVisualizer:
         self.animating = False
         self.finished = False
         self.deadlock = False
+        self.back_to_menu = False
         self.progress = 0.0
         self.last_moves: list[str] = []
         self.drone_img: pygame.Surface | None = None
@@ -218,13 +219,19 @@ class PygameVisualizer:
 
     @staticmethod
     def _parse_color(name: str | None) -> pygame.Color:
-        """Convert a map color name to a pygame color (gray if unknown)."""
+        """Convert a map color name to a soft pastel pygame color."""
+        base = pygame.Color(120, 120, 130)
         if name is not None:
             try:
-                return pygame.Color(name)
+                base = pygame.Color(name)
             except ValueError:
                 pass
-        return pygame.Color(120, 120, 130)
+        mix = 0.55   # 0 = original color, 1 = pure white
+        return pygame.Color(
+            int(base.r + (255 - base.r) * mix),
+            int(base.g + (255 - base.g) * mix),
+            int(base.b + (255 - base.b) * mix),
+        )
 
     @staticmethod
     def _text(
@@ -276,8 +283,18 @@ class PygameVisualizer:
             pygame.draw.line(
                 screen, RING_BLOCKED, (x - d, y + d), (x + d, y - d), 3)
         else:
+            x, y = center
+            pygame.draw.circle(
+                screen,
+                (10, 10, 14),
+                (x + 3, y + 4),
+                NODE_RADIUS
+                )
             pygame.draw.circle(
                 screen, self._parse_color(zone.color), center, NODE_RADIUS)
+            pygame.draw.circle(
+                screen, (255, 255, 255), (x - 6, y - 6), NODE_RADIUS // 4)
+            pygame.draw.circle(screen, (15, 15, 20), center, NODE_RADIUS, 3)
         ring, width = RING_NORMAL, 2
         if ztype == ZoneType.PRIORITY:
             ring, width = RING_PRIORITY, 5
@@ -350,7 +367,8 @@ class PygameVisualizer:
         if len(moves) > 110:
             moves = moves[:107] + "..."
         self._text(screen, small, moves, (16, top + 34), MUTED)
-        hint = "SPACE play/pause   RIGHT step   UP/DOWN speed   Q quit"
+        hint = ("SPACE play/pause   RIGHT step   UP/DOWN speed   "
+                "M menu   Q quit")
         self._text(screen, small, hint, (16, top + 56), MUTED)
 
     def _draw_legend(
@@ -369,8 +387,18 @@ class PygameVisualizer:
     # ------------------------------------------------------------- loop
 
     def _handle_key(self, key: int) -> bool:
-        """React to a key press. Returns False when the user quits."""
+        """React to a key press.
+
+        Args:
+            key: The pygame key code that was pressed.
+
+        Returns:
+            False when the window loop should stop (quit or back to menu).
+        """
         if key in (pygame.K_q, pygame.K_ESCAPE):
+            return False
+        if key == pygame.K_m:
+            self.back_to_menu = True
             return False
         if key == pygame.K_SPACE:
             self.playing = not self.playing
@@ -391,11 +419,19 @@ class PygameVisualizer:
             return None
         return pygame.transform.smoothscale(img, (size, size))
 
-    def run(self) -> None:
-        """Open the window and run until the user closes it."""
-        pygame.init()
+    def run(self, screen: pygame.Surface) -> bool:
+        """Animate the simulation until the user leaves.
+
+        pygame must already be initialised; the caller owns the window.
+
+        Args:
+            screen: The pygame window surface to draw on.
+
+        Returns:
+            True if the user pressed M to go back to the map menu,
+            False if they quit.
+        """
         pygame.display.set_caption("Fly-in drone simulation")
-        screen = pygame.display.set_mode((self.WIDTH, self.HEIGHT))
         self.drone_img = self._load_image("drone.png", DRONE_RADIUS * 3)
         clock = pygame.time.Clock()
         font = pygame.font.Font(None, 22)
@@ -421,5 +457,5 @@ class PygameVisualizer:
             self._draw_panel(screen, font, small)
             pygame.display.flip()
 
-        pygame.quit()
         print(f"Total turns: {self.sim.current_turn}", file=sys.stderr)
+        return self.back_to_menu
