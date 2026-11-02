@@ -1,9 +1,3 @@
-"""Simple pygame visualizer for the drone simulation.
-
-The visualizer only reads the move strings returned by
-``DroneSimulator.step()`` (e.g. ``D1-roof1`` or ``D2-a-roof``), so it does
-not depend on how the simulator stores its drones internally.
-"""
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -143,8 +137,6 @@ class PygameVisualizer:
         self.last_moves: list[str] = []
         self.drone_img: pygame.Surface | None = None
 
-    # ------------------------------------------------------------ layout
-
     def _compute_centers(self) -> dict[str, Point]:
         """Maps each zone name to a screen position that fits the window.
 
@@ -197,8 +189,6 @@ class PygameVisualizer:
                         cx + (col - (cols - 1) / 2) * 2 * DRONE_RADIUS,
                         cy - NODE_RADIUS - 14 - row * 2 * DRONE_RADIUS,
                     )
-
-    # ------------------------------------------------------- simulation
 
     def _any_flying(self) -> bool:
         """Checks if some drone is on a restricted connection.
@@ -264,8 +254,6 @@ class PygameVisualizer:
         if can_advance and (self.playing or self.step_requested):
             self._next_turn()
             self.step_requested = False
-
-    # ---------------------------------------------------------- drawing
 
     @staticmethod
     def _parse_color(name: str | None) -> pygame.Color:
@@ -473,13 +461,10 @@ class PygameVisualizer:
             ("red ring: restricted (2 turns)", RING_RESTRICTED),
             ("green ring: priority", RING_PRIORITY),
             ("X: blocked", RING_BLOCKED),
-            ("amber drone: in flight", DRONE_FLYING),
             ("green drone: delivered", DRONE_DONE),
         ]
         for i, (text, color) in enumerate(lines):
             self._text(screen, small, text, (16, 12 + i * 16), color)
-
-    # ------------------------------------------------------------- loop
 
     def _handle_key(self, key: int) -> bool:
         """Handles a key press.
