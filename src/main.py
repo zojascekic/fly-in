@@ -1,10 +1,3 @@
-"""Entry point: parse a map, route the drones, and run the simulation.
-
-Usage:
-    python3 main.py                 open the GUI map menu
-    python3 main.py <map> --gui     open the GUI directly on one map
-    python3 main.py <map>           terminal output only
-"""
 import argparse
 import sys
 from pathlib import Path
@@ -20,7 +13,7 @@ MAPS_DIR = Path(__file__).parent / "maps"
 
 
 def _fail(message: str) -> None:
-    """Print an error message to stderr and exit with status 1.
+    """Prints an error message to stderr and exits with status 1.
 
     Args:
         message: Human-readable description of what went wrong.
@@ -30,7 +23,7 @@ def _fail(message: str) -> None:
 
 
 def build_simulation(map_path: Path) -> tuple[DroneSimulator, NetworkMap]:
-    """Parse a map file, solve the routing, and build a simulator.
+    """Parses a map file, solves the routing, and builds a simulator.
 
     Args:
         map_path: Path to the map file.
@@ -71,9 +64,10 @@ def build_simulation(map_path: Path) -> tuple[DroneSimulator, NetworkMap]:
 
 
 def run_gui(first_map: Path | None) -> None:
-    """Open the window, show the map menu and run the chosen maps.
+    """Opens the window, shows the map menu and runs the chosen maps.
 
-    After a simulation the user can press M to return to the menu.
+    After a simulation the user can press M to return to the menu, or
+    R to run the same map again from the start.
 
     Args:
         first_map: Map to open immediately, or None to start in the menu.
@@ -109,13 +103,14 @@ def run_gui(first_map: Path | None) -> None:
             visualizer = PygameVisualizer(simulator, network_map)
             if not visualizer.run(screen):
                 break
-            choice = None
+            if not visualizer.restart:
+                choice = None
     finally:
         pygame.quit()
 
 
 def main() -> None:
-    """Read the command line and start the GUI or the terminal mode."""
+    """Reads the command line and starts the GUI or the terminal mode."""
     arg_parser = argparse.ArgumentParser(
         description="Drone Traffic Routing Simulation"
     )

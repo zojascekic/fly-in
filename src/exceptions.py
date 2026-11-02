@@ -1,13 +1,13 @@
 
 class MapParsingError(Exception):
-    """Custom exception raised for syntax and structural
-        errors during map parsing.
+    """Custom exception raised for syntax and structural errors
+    during map parsing.
 
     Attributes:
-        message (str): Explanation of the validation or parsing failure.
-        line_num (int): Line number in the map file where the error occurred.
-        line_content (str): Raw string content of
-                            the line that caused the error.
+        message: Explanation of the validation or parsing failure.
+        line_num: Line number in the map file where the error occurred.
+        line_content: Raw string content of the line that caused
+            the error.
     """
     def __init__(self, message: str, line_num: int, line_content: str = ""
                  ) -> None:

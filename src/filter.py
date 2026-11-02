@@ -3,25 +3,21 @@ from collections import deque
 
 
 class GraphFilter:
-    """Filters a network map graph by removing
-    blocked zones and validating connectivity.
+    """Filters a network map graph by removing blocked zones and
+    validating connectivity.
 
     Attributes:
-        _original_map (NetworkMap): The source
-            network map before filtering.
-        _filtered_zones (dict[str, Zone]):
-            Dictionary of active, non-blocked zones.
-        _filtered_connections (list[Connection]):
-            List of connections between active zones.
-        _adjacency (dict[str, list[str]]):
-            Adjacency list of the filtered graph.
+        _original_map: The source network map before filtering.
+        _filtered_zones: Dictionary of active, non-blocked zones.
+        _filtered_connections: List of connections between active zones.
+        _adjacency: Adjacency list of the filtered graph.
     """
     def __init__(self, network_map: NetworkMap) -> None:
         """Initializes the GraphFilter with a map.
 
         Args:
-            network_map: The source NetworkMap
-                containing zones and connections.
+            network_map: The source NetworkMap containing zones
+                and connections.
         """
         self._original_map: NetworkMap = network_map
         self._filtered_zones: dict[str, Zone] = {}
@@ -29,22 +25,21 @@ class GraphFilter:
         self._adjacency: dict[str, list[str]] = {}
 
     def _filter_blocked_zones(self) -> None:
-        """Removes zones marked as BLOCKED from map."""
+        """Copies every zone that is not BLOCKED into the filtered zones."""
         for zone_name, zone in self._original_map.zones_dict.items():
             if zone.zone_type != ZoneType.BLOCKED:
                 self._filtered_zones[zone_name] = zone
 
     def _filter_connections(self) -> None:
-        """Filters connections where both endpoints
-        are active zones.
-        """
+        """Keeps only the connections whose endpoints are both
+        active zones."""
         for connection in self._original_map.connections_list:
             if ((connection.zone1 in self._filtered_zones)
                     and (connection.zone2 in self._filtered_zones)):
                 self._filtered_connections.append(connection)
 
     def _build_filtered_adjacency(self) -> None:
-        """Builds adjacency list for filtered graph."""
+        """Builds the adjacency list for the filtered graph."""
         for zone_name in self._filtered_zones:
             self._adjacency[zone_name] = []
         for connection in self._filtered_connections:
@@ -52,11 +47,11 @@ class GraphFilter:
             self._adjacency[connection.zone2].append(connection.zone1)
 
     def _validate_reachability(self) -> bool:
-        """Validates if a valid path exists
-        between start and end hub using BFS.
+        """Validates that a path exists between the start and end hub
+        using BFS.
 
         Returns:
-            True if route exists, otherwise False.
+            True if a route exists, otherwise False.
         """
         start_hub = self._original_map.start_zone
         end_hub = self._original_map.end_zone
@@ -83,8 +78,8 @@ class GraphFilter:
         """Executes filtering and validation.
 
         Returns:
-            True if filtering succeeds and
-            terminals are reachable, else False.
+            True if the start and end hubs are not blocked and are
+            connected, otherwise False.
         """
         self._filter_blocked_zones()
         if (self._original_map.start_zone not in self._filtered_zones

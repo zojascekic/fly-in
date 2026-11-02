@@ -18,6 +18,14 @@ class ZoneType(Enum):
 
 
 class DroneStatus(str, Enum):
+    """Enumeration representing the current state of a drone.
+
+    Attributes:
+        ACTIVE: Drone is resting in a zone and can move this turn.
+        IN_TRANSIT: Drone is on a connection toward a restricted zone.
+        WAITING: Drone tried to move but was blocked by capacity.
+        COMPLETED: Drone has reached the end zone.
+    """
     ACTIVE = "ACTIVE"
     IN_TRANSIT = "IN_TRANSIT"
     WAITING = "waiting"
@@ -55,8 +63,8 @@ class Connection:
     Attributes:
         zone1: Name of the first connected zone.
         zone2: Name of the second connected zone.
-        max_link_capacity: Maximum number of drones traversing link
-                           simultaneously per turn.
+        max_link_capacity: Maximum number of drones traversing the link
+            simultaneously per turn.
     """
     zone1: str
     zone2: str
@@ -69,11 +77,13 @@ class Drone:
 
     Attributes:
         id: Unique numerical identifier for the drone.
+        path: The route assigned to the drone by the solver.
+        node_index: Index in path.nodes of the last zone the drone entered.
         current_zone: Name of the zone where the drone currently resides.
-        turns_remaining: Delay counter for zones requiring
-                         multiple turns to cross.
-        target_zone: Name of the adjacent zone the
-                     drone is currently moving toward.
+        status: Current state of the drone.
+        target_zone: Name of the restricted zone the drone is flying
+            toward, or None when not in transit.
+        link: The connection the drone is currently on, or None.
     """
     id: int
     path: "Path"
@@ -84,46 +94,85 @@ class Drone:
     link: frozenset[str] | None = None
 
     def __post_init__(self) -> None:
+        """Places the drone on the first zone of its path if no
+        current zone was given."""
         if not self.current_zone:
             self.current_zone = self.path.nodes[0]
 
     @property
     def has_next(self) -> bool:
+        """Checks if the drone still has zones left on its path.
+
+        Returns:
+            True if there is a next zone, otherwise False.
+        """
         return self.node_index + 1 < len(self.path.nodes)
 
     @property
     def next_zone(self) -> str:
+        """Retrieves the next zone on the drone's path.
+
+        Returns:
+            Name of the zone after the current position.
+        """
         return self.path.nodes[self.node_index + 1]
 
     @property
     def remaining_steps(self) -> int:
+        """Calculates how many moves are left until the end of the path.
+
+        Returns:
+            The number of remaining edges on the path.
+        """
         return len(self.path.nodes) - 1 - self.node_index
 
     @property
     def occupied_zone(self) -> str:
+        """Determines which zone the drone counts against for capacity.
+
+        Returns:
+            The target zone while in transit, otherwise the current zone.
+        """
         if self.status == DroneStatus.IN_TRANSIT and self.target_zone:
             return self.target_zone
         return self.current_zone
 
     def wait(self) -> None:
+        """Marks the drone as waiting for this turn."""
         self.status = DroneStatus.WAITING
 
     def depart(self, restricted: bool) -> str:
-        next = self.next_zone
-        link = frozenset((self.current_zone, next))
+        """Moves the drone toward the next zone on its path.
+
+        Entering a normal zone happens in one turn. Entering a restricted
+        zone puts the drone in transit on the connection for one turn.
+
+        Args:
+            restricted: True if the next zone is a restricted zone.
+
+        Returns:
+            The move token for the output, e.g. 'D1-roof' or 'D1-a-roof'.
+        """
+        nxt = self.next_zone
+        link = frozenset((self.current_zone, nxt))
         if restricted:
-            output = f"D{self.id}-{self.current_zone}-{next}"
+            output = f"D{self.id}-{self.current_zone}-{nxt}"
             self.status = DroneStatus.IN_TRANSIT
-            self.target_zone = next
+            self.target_zone = nxt
             self.link = link
         else:
-            output = f"D{self.id}-{next}"
+            output = f"D{self.id}-{nxt}"
             self.status = DroneStatus.ACTIVE
-            self.current_zone = next
+            self.current_zone = nxt
         self.node_index += 1
         return output
 
     def land(self) -> str:
+        """Finishes an in-transit move into a restricted zone.
+
+        Returns:
+            The move token for the output, e.g. 'D1-roof'.
+        """
         assert self.target_zone is not None
         self.current_zone = self.target_zone
         self.target_zone = None
@@ -141,9 +190,9 @@ class NetworkMap:
         start_zone: Name identifier of the initial starting hub.
         end_zone: Name identifier of the destination hub.
         zones_dict: Map of zone names to Zone instances for O(1)
-                    attribute access.
-        connections_list: Collection of bidirectional
-                          connections defining map edges.
+            attribute access.
+        connections_list: Collection of bidirectional connections
+            defining map edges.
     """
     nb_drones: int | None
     start_zone: str | None
@@ -195,8 +244,8 @@ class NetworkMap:
             True if the zone type is BLOCKED, otherwise False.
 
         Raises:
-            ValueError: If the requested zone_name does not
-                        exist in zones_dict.
+            ValueError: If the requested zone_name does not exist
+                in zones_dict.
         """
         zone_object = self.zones_dict.get(zone_name)
         if not zone_object:
@@ -213,8 +262,8 @@ class NetworkMap:
             2 if the zone_type is RESTRICTED, otherwise 1.
 
         Raises:
-            ValueError: If the requested zone_name does
-                        not exist in zones_dict.
+            ValueError: If the requested zone_name does not exist
+                in zones_dict.
         """
         zone_object = self.zones_dict.get(zone_name)
         if not zone_object:
@@ -230,13 +279,11 @@ class Path:
     cost, and fleet assignments.
 
     Attributes:
-        nodes (list[str]): A sequential list of zone
-                          identifiers forming the path.
-        cost (float): The base transit cost to traverse the path.
-        bottleneck_capacity (int): The maximum number of drones
-                                  that can transit bottlenecks simultaneously.
-        assigned_drones (list[int]): A list tracking drones
-                                    assigned to this path.
+        nodes: A sequential list of zone identifiers forming the path.
+        cost: The base transit cost to traverse the path.
+        bottleneck_capacity: The maximum number of drones that can
+            transit bottlenecks simultaneously.
+        assigned_drones: A list tracking drones assigned to this path.
     """
     nodes: list[str]
     cost: float
@@ -244,12 +291,22 @@ class Path:
     assigned_drones: list[int] = field(default_factory=list)
 
     def __hash__(self) -> int:
-        """Converts the node list into an immutable tuple so Path
-        can be hashed."""
+        """Hashes the path by its sequence of nodes.
+
+        Returns:
+            Hash of the node list converted to an immutable tuple.
+        """
         return hash(tuple(self.nodes))
 
     def __eq__(self, other: object) -> bool:
-        """Defines equality between two Path objects."""
+        """Compares two paths by their sequence of nodes.
+
+        Args:
+            other: The object to compare with.
+
+        Returns:
+            True if other is a Path with the same nodes, otherwise False.
+        """
         if not isinstance(other, Path):
             return False
         return self.nodes == other.nodes
@@ -267,8 +324,8 @@ class Path:
         based on bottlenecks and batches.
 
         Returns:
-            The estimated completion time as a float,
-            or 0 if no drones are assigned.
+            The estimated completion time as a float, or 0 if no drones
+            are assigned.
         """
         if not self.assigned_drones:
             return 0

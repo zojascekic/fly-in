@@ -34,7 +34,16 @@ DRONE_RADIUS = 9
 
 
 def _lerp(a: Point, b: Point, t: float) -> Point:
-    """Linear interpolation between two points."""
+    """Linearly interpolates between two points.
+
+    Args:
+        a: The start point.
+        b: The end point.
+        t: Fraction of the way from a to b, between 0 and 1.
+
+    Returns:
+        The interpolated point.
+    """
     return (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
 
 
@@ -61,7 +70,28 @@ class DroneSprite:
 
 
 class PygameVisualizer:
-    """Animates a DroneSimulator turn by turn in a pygame window."""
+    """Animates a DroneSimulator turn by turn in a pygame window.
+
+    Attributes:
+        sim: The simulator being animated.
+        map: The parsed map, used for coordinates and colors.
+        start: Name of the start zone.
+        end: Name of the end zone.
+        turn_duration: Seconds each simulation turn takes to animate.
+        total: Total number of drones.
+        centers: Screen position of every zone.
+        sprites: Visual state of every drone, keyed by drone ID.
+        playing: True while turns advance automatically.
+        step_requested: True when the user asked for a single step.
+        animating: True while the current turn is being animated.
+        finished: True once every drone has been delivered.
+        deadlock: True if no drone could move.
+        back_to_menu: True if the user pressed M to go back to the menu.
+        restart: True if the user asked to restart the same map.
+        progress: Animation progress of the current turn, from 0 to 1.
+        last_moves: Move tokens of the last simulated turn.
+        drone_img: Loaded drone image, or None to draw plain dots.
+    """
 
     WIDTH = 1000
     HEIGHT = 700
@@ -74,12 +104,15 @@ class PygameVisualizer:
             network_map: NetworkMap,
             turn_duration: float = 0.8,
             ) -> None:
-        """Prepare the layout and place every drone on the start zone.
+        """Initializes the layout and places every drone on the start zone.
 
         Args:
             simulator: A freshly built simulator (no turn played yet).
             network_map: The parsed map, used for coordinates and colors.
             turn_duration: Seconds each simulation turn takes to animate.
+
+        Raises:
+            ValueError: If the map has no start or end zone.
         """
         if network_map.start_zone is None or network_map.end_zone is None:
             raise ValueError("The map has no start or end zone")
@@ -105,6 +138,7 @@ class PygameVisualizer:
         self.finished = False
         self.deadlock = False
         self.back_to_menu = False
+        self.restart = False
         self.progress = 0.0
         self.last_moves: list[str] = []
         self.drone_img: pygame.Surface | None = None
@@ -112,7 +146,11 @@ class PygameVisualizer:
     # ------------------------------------------------------------ layout
 
     def _compute_centers(self) -> dict[str, Point]:
-        """Map each zone name to a screen position that fits the window."""
+        """Maps each zone name to a screen position that fits the window.
+
+        Returns:
+            A dictionary mapping zone names to screen coordinates.
+        """
         zones = list(self.map.zones_dict.values())
         min_x = min(z.x for z in zones)
         max_x = max(z.x for z in zones)
@@ -136,7 +174,7 @@ class PygameVisualizer:
         }
 
     def _assign_slots(self) -> None:
-        """Set the destination of every non-flying drone.
+        """Sets the destination of every non-flying drone.
 
         A lone drone sits on its zone. Several drones in the same zone
         are laid out in a small grid above it so they stay visible.
@@ -163,11 +201,19 @@ class PygameVisualizer:
     # ------------------------------------------------------- simulation
 
     def _any_flying(self) -> bool:
-        """Return True if some drone is on a restricted connection."""
+        """Checks if some drone is on a restricted connection.
+
+        Returns:
+            True if at least one drone is flying, otherwise False.
+        """
         return any(s.flying for s in self.sprites.values())
 
     def _apply_moves(self, moves: list[str]) -> None:
-        """Turn this turn's move strings into sprite destinations."""
+        """Converts this turn's move strings into sprite destinations.
+
+        Args:
+            moves: Move tokens returned by DroneSimulator.step().
+        """
         for sprite in self.sprites.values():
             sprite.origin = sprite.pos
         for move in moves:
@@ -186,7 +232,7 @@ class PygameVisualizer:
         self._assign_slots()
 
     def _next_turn(self) -> None:
-        """Play one simulator turn and start animating it."""
+        """Plays one simulator turn and starts animating it."""
         if not self.sim.drones:
             self.finished = True
             return
@@ -202,7 +248,11 @@ class PygameVisualizer:
         self.animating = True
 
     def _update(self, dt: float) -> None:
-        """Advance the animation, and start the next turn when allowed."""
+        """Advances the animation and starts the next turn when allowed.
+
+        Args:
+            dt: Seconds elapsed since the previous frame.
+        """
         if self.animating:
             self.progress = min(1.0, self.progress + dt / self.turn_duration)
             t = self.progress * self.progress * (3 - 2 * self.progress)
@@ -219,7 +269,15 @@ class PygameVisualizer:
 
     @staticmethod
     def _parse_color(name: str | None) -> pygame.Color:
-        """Convert a map color name to a soft pastel pygame color."""
+        """Converts a map color name to a soft pastel pygame color.
+
+        Args:
+            name: Color name from the zone metadata, or None.
+
+        Returns:
+            A lightened version of the color, or a gray fallback if the
+            name is missing or unknown.
+        """
         base = pygame.Color(120, 120, 130)
         if name is not None:
             try:
@@ -242,7 +300,17 @@ class PygameVisualizer:
             color: tuple[int, int, int] = TEXT,
             center: bool = False,
             ) -> None:
-        """Draw a line of text at a position."""
+        """Draws a line of text at a position.
+
+        Args:
+            screen: The pygame window surface.
+            font: Font used to render the text.
+            text: The text to draw.
+            pos: Screen position of the text.
+            color: RGB color of the text. Defaults to TEXT.
+            center: True to center the text on pos instead of using pos
+                as the top-left corner. Defaults to False.
+        """
         surface = font.render(text, True, color)
         rect = surface.get_rect()
         ipos = (int(pos[0]), int(pos[1]))
@@ -253,7 +321,11 @@ class PygameVisualizer:
         screen.blit(surface, rect)
 
     def _draw_links(self, screen: pygame.Surface) -> None:
-        """Draw every connection; thicker lines have more capacity."""
+        """Draws every connection; thicker lines have more capacity.
+
+        Args:
+            screen: The pygame window surface.
+        """
         for conn in self.map.connections_list:
             if (conn.zone1 not in self.centers
                     or conn.zone2 not in self.centers):
@@ -270,7 +342,14 @@ class PygameVisualizer:
             font: pygame.font.Font,
             small: pygame.font.Font,
             ) -> None:
-        """Draw one zone with its type ring, name, and tags."""
+        """Draws one zone with its type ring, name, and tags.
+
+        Args:
+            screen: The pygame window surface.
+            zone: The zone to draw.
+            font: Font for the zone name.
+            small: Font for the tags.
+        """
         cx, cy = self.centers[zone.name]
         center = (int(cx), int(cy))
         ztype = zone.zone_type
@@ -320,7 +399,12 @@ class PygameVisualizer:
 
     def _draw_drones(
             self, screen: pygame.Surface, small: pygame.font.Font) -> None:
-        """Draw every drone as a numbered dot."""
+        """Draws every drone as a numbered image or dot.
+
+        Args:
+            screen: The pygame window surface.
+            small: Font for the drone numbers.
+        """
         for sprite in self.sprites.values():
             color = DRONE_IDLE
             if sprite.delivered:
@@ -348,7 +432,13 @@ class PygameVisualizer:
     def _draw_panel(
             self, screen: pygame.Surface, font: pygame.font.Font,
             small: pygame.font.Font) -> None:
-        """Draw the status bar at the bottom of the window."""
+        """Draws the status bar at the bottom of the window.
+
+        Args:
+            screen: The pygame window surface.
+            font: Font for the status line.
+            small: Font for the moves and hints.
+        """
         top = self.HEIGHT - self.PANEL_H
         pygame.draw.rect(screen, PANEL_BG, (0, top, self.WIDTH, self.PANEL_H))
         delivered = sum(1 for s in self.sprites.values() if s.delivered)
@@ -368,12 +458,17 @@ class PygameVisualizer:
             moves = moves[:107] + "..."
         self._text(screen, small, moves, (16, top + 34), MUTED)
         hint = ("SPACE play/pause   RIGHT step   UP/DOWN speed   "
-                "M menu   Q quit")
+                "R reset   M menu   Q quit")
         self._text(screen, small, hint, (16, top + 56), MUTED)
 
     def _draw_legend(
             self, screen: pygame.Surface, small: pygame.font.Font) -> None:
-        """Draw a short legend for ring colors and drone colors."""
+        """Draws a short legend for ring colors and drone colors.
+
+        Args:
+            screen: The pygame window surface.
+            small: Font for the legend lines.
+        """
         lines = [
             ("red ring: restricted (2 turns)", RING_RESTRICTED),
             ("green ring: priority", RING_PRIORITY),
@@ -387,7 +482,7 @@ class PygameVisualizer:
     # ------------------------------------------------------------- loop
 
     def _handle_key(self, key: int) -> bool:
-        """React to a key press.
+        """Handles a key press.
 
         Args:
             key: The pygame key code that was pressed.
@@ -399,6 +494,9 @@ class PygameVisualizer:
             return False
         if key == pygame.K_m:
             self.back_to_menu = True
+            return False
+        if key == pygame.K_r:
+            self.restart = True
             return False
         if key == pygame.K_SPACE:
             self.playing = not self.playing
@@ -412,7 +510,15 @@ class PygameVisualizer:
         return True
 
     def _load_image(self, name: str, size: int) -> pygame.Surface | None:
-        """Load and scale an image, or return None if it can't be loaded."""
+        """Loads and scales an image from the assets folder.
+
+        Args:
+            name: File name of the image inside the assets folder.
+            size: Width and height in pixels to scale the image to.
+
+        Returns:
+            The scaled image, or None if it cannot be loaded.
+        """
         try:
             img = pygame.image.load(str(ASSETS / name)).convert_alpha()
         except (pygame.error, FileNotFoundError):
@@ -420,7 +526,7 @@ class PygameVisualizer:
         return pygame.transform.smoothscale(img, (size, size))
 
     def run(self, screen: pygame.Surface) -> bool:
-        """Animate the simulation until the user leaves.
+        """Animates the simulation until the user leaves.
 
         pygame must already be initialised; the caller owns the window.
 
@@ -428,8 +534,8 @@ class PygameVisualizer:
             screen: The pygame window surface to draw on.
 
         Returns:
-            True if the user pressed M to go back to the map menu,
-            False if they quit.
+            True if the user pressed M to go back to the map menu or
+            pressed R to restart (see ``restart``), False if they quit.
         """
         pygame.display.set_caption("Fly-in drone simulation")
         self.drone_img = self._load_image("drone.png", DRONE_RADIUS * 3)
@@ -458,4 +564,4 @@ class PygameVisualizer:
             pygame.display.flip()
 
         print(f"Total turns: {self.sim.current_turn}", file=sys.stderr)
-        return self.back_to_menu
+        return self.back_to_menu or self.restart

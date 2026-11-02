@@ -12,7 +12,8 @@ ERROR = (240, 80, 80)
 
 
 class MapMenu:
-    """Lets the user pick a map file with the keyboard or the mouse.
+    """Map selection screen that lets the user pick a map file with the
+    keyboard or the mouse.
 
     Attributes:
         maps_dir: Folder that is searched (recursively) for map files.
@@ -26,7 +27,8 @@ class MapMenu:
     LEFT = 60
 
     def __init__(self, maps_dir: Path) -> None:
-        """Collect all ``.txt`` map files below ``maps_dir``.
+        """Initializes the menu and collects all .txt map files below
+        maps_dir.
 
         Args:
             maps_dir: Folder that contains the map files.
@@ -38,13 +40,13 @@ class MapMenu:
         self._hovered: int | None = None
 
     def _row_at(self, y: int) -> int | None:
-        """Return the index of the map row at screen height ``y``.
+        """Finds the index of the map row at screen height y.
 
         Args:
             y: Vertical mouse position in pixels.
 
         Returns:
-            The row index, or None if ``y`` is not on a row.
+            The row index, or None if y is not on a row.
         """
         if y < self.TOP:
             return None
@@ -54,18 +56,18 @@ class MapMenu:
         return None
 
     def _label(self, path: Path) -> str:
-        """Return a short display name such as ``hard/02_capacity_hell``.
+        """Builds a short display name such as 'hard/02_capacity_hell'.
 
         Args:
             path: Full path of a map file.
 
         Returns:
-            The path relative to ``maps_dir`` without the extension.
+            The path relative to maps_dir without the extension.
         """
         return str(path.relative_to(self.maps_dir).with_suffix(""))
 
     def run(self, screen: pygame.Surface) -> Path | None:
-        """Show the menu until a map is chosen or the user quits.
+        """Shows the menu until a map is chosen or the user quits.
 
         Args:
             screen: The pygame window surface to draw on.
@@ -114,7 +116,7 @@ class MapMenu:
             font: pygame.font.Font,
             small: pygame.font.Font,
             ) -> None:
-        """Draw the title, the list of maps, hints and any error.
+        """Draws the title, the list of maps, hints and any error.
 
         Args:
             screen: The pygame window surface.
