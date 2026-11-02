@@ -46,10 +46,26 @@ The project is fully object-oriented, type-hinted, and passes `flake8` and
 make install        # creates .venv and installs requirements.txt
 ```
 
+### Maps
+
+Map files are **not included** in the repository. Before running, put them in
+`src/maps/`. Subfolders are fine, for example:
+
+```text
+src/maps/
+├── easy/01_linear_path.txt
+├── medium/02_circular_loop.txt
+└── hard/02_capacity_hell.txt
+```
+
+The GUI menu lists every `.txt` file found anywhere under `src/maps/`. A map
+stored somewhere else can still be run by passing its path directly (see
+below).
+
 ### Running
 
 ```bash
-make run                                   # opens the GUI map menu
+make run                                   # opens the GUI map menu (maps from src/maps/)
 make cli MAP=src/maps/hard/02_capacity_hell.txt   # terminal output only
 make debug MAP=src/maps/easy/01_linear_path.txt   # run under pdb
 ```
@@ -272,3 +288,30 @@ because drones pause halfway along the connection. Stepping one turn at a time
 lets you compare the window with the printed output line by line.
 
 ## Resources
+
+### AI usage
+
+I used Claude (Anthropic) as an assistant. I designed and wrote the
+parser, solver, simulator and visualizer myself. I reviewed, tested and can
+explain every change that AI suggested before keeping it.
+
+AI was used for:
+
+- **Review against the subject:** checking the project against the subject's
+  requirements and producing a submission checklist (Makefile rules, linting,
+  `.gitignore`, files that should not be tracked in git).
+- **Testing:** writing invalid map files to test the parser's error handling,
+  and a separate script that replays the program's output and checks every
+  movement, occupancy and capacity rule. These are test tools only and are
+  not part of the repository.
+- **Visualizer:** adding the `R` key that restarts the simulation on the same
+  map (`visualizer.py`, `main.py`).
+- **Algorithm analysis:** comparing turn counts with and without splitting
+  drones across overlapping paths, to confirm that the single-path
+  distribution is optimal on the provided maps.
+- **Documentation:** writing this README from the subject and the code, and
+  a study guide explaining `simulator.py` and `visualizer.py` to prepare for
+  the evaluation.
+<!-- TODO before submitting: add any other ways you used AI earlier in the
+     project, and your references (Dijkstra, heapq, pygame docs) above
+     "AI usage". Then delete this comment. -->
