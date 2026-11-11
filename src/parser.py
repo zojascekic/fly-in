@@ -236,11 +236,15 @@ class MapParser:
                 self._raise_error("Unexpected trailing content after metadata")
 
             parsed_metadata = metadata.split()
+            seen_keys: set[str] = set()
             for pair in parsed_metadata:
                 if "=" not in pair:
                     self._raise_error(f"Invalid metadata format '{pair}'; "
                                       f"expected key=value")
                 key, value = pair.split("=", 1)
+                if key in seen_keys:
+                    self._raise_error(f"Duplicate metadata key '{key}'")
+                seen_keys.add(key)
                 if value == "":
                     self._raise_error("Metadata has to have key=value")
                 if key == "max_link_capacity":

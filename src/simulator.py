@@ -1,6 +1,5 @@
 from filter import GraphFilter
-from models import ZoneType, DroneStatus, Drone
-from typing import Any
+from models import ZoneType, DroneStatus, Drone, Path
 import sys
 
 
@@ -11,18 +10,14 @@ class DroneSimulator:
     move tokens printed for every turn.
 
     Attributes:
-        solution_plan: The solver output containing paths and the
-            drone distribution.
         graph: The filtered map graph containing capacities.
         current_turn: Number of turns simulated so far.
         drones: Drones that have not reached the end zone yet.
         completed_drones: Drones that have reached the end zone.
-        last_occupancy: Zone occupancy after the last simulated turn.
-        last_link_use: Connection usage after the last simulated turn.
     """
     def __init__(
             self,
-            solution_plan: dict[str, Any],
+            distribution: dict[Path, int],
             graph: GraphFilter,
             end_zone: str
             ) -> None:
@@ -30,21 +25,17 @@ class DroneSimulator:
         slot in the distribution.
 
         Args:
-            solution_plan: The solver output with a 'distribution' mapping
-                each Path to its number of drones.
+            distribution: The solver output mapping each Path to its
+                number of drones.
             graph: The filtered map graph containing capacities.
             end_zone: Name identifier of the destination hub.
         """
-        self.solution_plan: dict[str, Any] = solution_plan
         self.graph: GraphFilter = graph
         self._end: str = end_zone
         self.current_turn: int = 0
         self.drones: list[Drone] = []
         self.completed_drones: list[Drone] = []
-        self.last_occupancy: dict[str, int] = {}
-        self.last_link_use: dict[frozenset[str], int] = {}
 
-        distribution = solution_plan.get("distribution", {})
         drone_id_counter = 1
 
         for path, count in distribution.items():
@@ -161,8 +152,6 @@ class DroneSimulator:
             token = self._try_move(drone, occupancy, link_use)
             if token is not None:
                 moves.append((drone.id, token))
-        self.last_occupancy = dict(occupancy)
-        self.last_link_use = dict(link_use)
         self._retire_finished_drones()
         self.current_turn += 1
         return [token for _, token in sorted(moves)]

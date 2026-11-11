@@ -200,95 +200,20 @@ class NetworkMap:
     zones_dict: dict[str, Zone] = field(default_factory=dict)
     connections_list: list[Connection] = field(default_factory=list)
 
-    def get_neighbors(self, zone_name: str) -> list[str]:
-        """Finds all zone names connected to a given target zone.
-
-        Args:
-            zone_name: Name identifier of the zone to query.
-
-        Returns:
-            List of adjacent zone names connected via any bidirectional edge.
-        """
-        neighbors_list: list[str] = []
-        for connection in self.connections_list:
-            if connection.zone1 == zone_name:
-                neighbors_list.append(connection.zone2)
-            elif connection.zone2 == zone_name:
-                neighbors_list.append(connection.zone1)
-        return neighbors_list
-
-    def get_connection(self, zone1: str, zone2: str) -> Connection | None:
-        """Retrieves the direct connection object between two specified zones.
-
-        Args:
-            zone1: Name identifier of the first zone.
-            zone2: Name identifier of the second zone.
-
-        Returns:
-            The matching Connection instance if an edge exists, otherwise None.
-        """
-        for connection in self.connections_list:
-            if connection.zone1 == zone1 and connection.zone2 == zone2:
-                return connection
-            elif connection.zone2 == zone1 and connection.zone1 == zone2:
-                return connection
-        return None
-
-    def is_blocked(self, zone_name: str) -> bool:
-        """Checks if a specified zone is marked as blocked for navigation.
-
-        Args:
-            zone_name: Name identifier of the zone to check.
-
-        Returns:
-            True if the zone type is BLOCKED, otherwise False.
-
-        Raises:
-            ValueError: If the requested zone_name does not exist
-                in zones_dict.
-        """
-        zone_object = self.zones_dict.get(zone_name)
-        if not zone_object:
-            raise ValueError(f"The zone {zone_name} does not exist")
-        return (zone_object.zone_type == ZoneType.BLOCKED)
-
-    def get_movement_cost(self, zone_name: str) -> int:
-        """Determines the number of turn steps required to enter a given zone.
-
-        Args:
-            zone_name: Name identifier of the zone to query.
-
-        Returns:
-            2 if the zone_type is RESTRICTED, otherwise 1.
-
-        Raises:
-            ValueError: If the requested zone_name does not exist
-                in zones_dict.
-        """
-        zone_object = self.zones_dict.get(zone_name)
-        if not zone_object:
-            raise ValueError(f"The zone {zone_name} does not exist")
-        if zone_object.zone_type == ZoneType.RESTRICTED:
-            return 2
-        return 1
-
 
 @dataclass
 class Path:
-    """Represents a specific route for drone logistics, including nodes,
-    cost, and fleet assignments.
+    """Represents a specific route for drone logistics.
 
     Attributes:
         nodes: A sequential list of zone identifiers forming the path.
         cost: The base transit cost to traverse the path.
         bottleneck_capacity: The maximum number of drones that can
             transit bottlenecks simultaneously.
-        assigned_drones: A list tracking drones assigned to this path.
     """
     nodes: list[str]
     cost: float
     bottleneck_capacity: int = 1
-    assigned_drones: list[int] = field(default_factory=list)
 
     def __hash__(self) -> int:
         """Hashes the path by its sequence of nodes.
@@ -310,25 +235,3 @@ class Path:
         if not isinstance(other, Path):
             return False
         return self.nodes == other.nodes
-
-    def length(self) -> int:
-        """Calculates the number of link segments (edges) in the path.
-
-        Returns:
-            The number of edges (nodes count minus 1).
-        """
-        return len(self.nodes) - 1
-
-    def est_completion_time(self) -> float:
-        """Estimates the total completion time for the assigned drones
-        based on bottlenecks and batches.
-
-        Returns:
-            The estimated completion time as a float, or 0 if no drones
-            are assigned.
-        """
-        if not self.assigned_drones:
-            return 0
-        batches = ((len(self.assigned_drones) + self.bottleneck_capacity - 1)
-                   // self.bottleneck_capacity)
-        return self.cost + batches - 1

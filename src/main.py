@@ -56,7 +56,7 @@ def build_simulation(map_path: Path) -> tuple[DroneSimulator, NetworkMap]:
         total_drones=network_map.nb_drones,
     )
     simulator = DroneSimulator(
-        solution_plan=solver.solve(),
+        distribution=solver.solve(),
         graph=graph_filter,
         end_zone=network_map.end_zone,
     )

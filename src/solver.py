@@ -1,7 +1,6 @@
 from filter import GraphFilter
 from models import ZoneType, Path
 import heapq
-from typing import Any
 
 
 class Solver:
@@ -107,7 +106,6 @@ class Solver:
                     nodes=path,
                     cost=current_cost,
                     bottleneck_capacity=bottleneck,
-                    assigned_drones=[]
                 )
             if current_cost > visited_costs[current_node]:
                 continue
@@ -130,18 +128,12 @@ class Solver:
                         )
         return None
 
-    def find_candidate_paths(
-            self,
-            max_paths: int = 10,
-            total_fleet_size: int | None = None
-            ) -> list[Path]:
+    def find_candidate_paths(self, max_paths: int = 10) -> list[Path]:
         """Generates multiple distinct candidate paths using penalised
         routing.
 
         Args:
             max_paths: The maximum number of paths to attempt to discover.
-            total_fleet_size: The fleet size of the simulation. Currently
-                unused by the search. Defaults to None.
 
         Returns:
             A list of discovered candidate Path objects.
@@ -189,7 +181,7 @@ class Solver:
             counts[best] += 1
         return {p: c for p, c in zip(paths, counts) if c > 0}
 
-    def solve(self, max_paths: int = 10) -> dict[str, Any]:
+    def solve(self, max_paths: int = 10) -> dict[Path, int]:
         """Executes the full solving pipeline: path discovery and fleet
         distribution.
 
@@ -197,12 +189,7 @@ class Solver:
             max_paths: The maximum number of candidate paths to explore.
 
         Returns:
-            A dictionary containing the discovered 'paths' list and the
-            'distribution' plan.
+            A dictionary mapping each used Path to its number of drones.
         """
-        paths = self.find_candidate_paths(max_paths, self.total_drones)
-        distribution = self.distribute_fleet(paths, self.total_drones)
-        return {
-            "paths": paths,
-            "distribution": distribution
-        }
+        paths = self.find_candidate_paths(max_paths)
+        return self.distribute_fleet(paths, self.total_drones)

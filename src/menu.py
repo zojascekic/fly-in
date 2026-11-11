@@ -1,4 +1,3 @@
-"""Map selection menu shown in the pygame window before a simulation."""
 from pathlib import Path
 
 import pygame
