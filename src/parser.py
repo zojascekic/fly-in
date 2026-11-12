@@ -140,6 +140,10 @@ class MapParser:
                         self._raise_error(f"Invalid zone type '{value}'")
                     zone_type = value
                 elif key == "max_drones":
+                    if prefix in ("start_hub", "end_hub"):
+                        # Start and end have no capacity limit: the
+                        # subject says this value is simply ignored.
+                        continue
                     try:
                         max_drones = int(value)
                     except ValueError:

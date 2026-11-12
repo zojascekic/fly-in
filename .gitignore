@@ -7,3 +7,4 @@ src/__pycache__/
 .pytest_cache/
 .DS_Store
 src/maps
+src/maps_old

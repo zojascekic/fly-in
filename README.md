@@ -114,18 +114,65 @@ Error: [Line 5] Parsing Error: Invalid zone type 'lava' (Line: 'hub: b 1 2 [zone
 One line per turn, listing every drone that moved during that turn. Drones
 that did not move are omitted. A drone on its way to a restricted zone is
 shown on the connection (`D<ID>-<from>-<to>`) and then in the zone on the
-next turn:
+next turn.
+
+The total number of turns is printed to stderr (`Total turns: 4`), so stdout
+contains only the moves.
+
+### Example input and output
+
+**Example 1: two paths** (`src/maps/easy/02_simple_fork.txt`)
 
 ```text
-D1-junction
-D1-path_a D2-junction
-D1-goal D2-path_a D3-junction
-D2-goal D3-path_a
-D3-goal
+nb_drones: 4
+
+start_hub: start 0 0 [color=green]
+hub: junction 1 0 [color=yellow max_drones=2]
+hub: path_a 2 1 [color=blue]
+hub: path_b 2 -1 [color=blue]
+end_hub: goal 3 0 [color=red]
+
+connection: start-junction [max_link_capacity=2]
+connection: junction-path_a
+connection: junction-path_b
+connection: path_a-goal
+connection: path_b-goal
 ```
 
-The total number of turns is printed to stderr (`Total turns: 5`), so stdout
-contains only the moves.
+```text
+$ make cli MAP=src/maps/easy/02_simple_fork.txt
+D1-junction D2-junction
+D1-path_a D2-path_b D3-junction D4-junction
+D1-goal D2-goal D3-path_a D4-path_b
+D3-goal D4-goal
+Total turns: 4
+```
+
+The fleet is split over both branches (`path_a` and `path_b`), and the
+junction (capacity 2) is refilled in the same turn it is emptied. 4 turns is
+the optimum.
+
+**Example 2: queueing for a restricted zone**
+
+```text
+nb_drones: 2
+start_hub: s 0 0
+hub: rz 1 0 [zone=restricted max_drones=2]
+end_hub: g 2 0
+connection: s-rz
+connection: rz-g
+```
+
+```text
+D1-s-rz
+D1-rz D2-s-rz
+D1-g D2-rz
+D2-g
+```
+
+`D1` spends turn 1 on the connection and lands in `rz` on turn 2. Landing
+frees the connection on that same turn, so `D2` starts its own crossing on
+turn 2. This is the example given in the subject.
 
 ## Algorithm and implementation strategy
 
@@ -150,7 +197,9 @@ validated: positive drone count on the first line, exactly one start and one
 end, unique zone names without dashes, integer coordinates, known zone types,
 positive capacities, known metadata keys, connections only between already
 defined zones, no duplicate (`a-b` / `b-a`) or self connections. Every error
-raises a `MapParsingError` with the line number.
+raises a `MapParsingError` with the line number. `max_drones` on the start
+and end hubs is ignored, as the subject requires: those two zones have no
+capacity limit.
 
 ### 2. Graph filtering (`GraphFilter`)
 
@@ -173,6 +222,10 @@ each run, every edge of the path that was just found receives a penalty of
 paths when they exist and only overlapping paths when the graph forces it.
 Duplicate paths are discarded.
 
+The penalties are only used to *find* other routes. Afterwards each path
+stores its **real cost** (the sum of its zone costs without penalties), so
+the fleet distribution compares paths by their true length.
+
 For every path the solver also computes its **bottleneck**: the smallest
 capacity among its intermediate zones (`max_drones`) and its connections
 (`max_link_capacity`). This is how many drones the path can push through per
@@ -191,23 +244,45 @@ A short path gets drones until its queue makes it slower than a longer
 alternative, and then the next drones go to the alternative. This balances
 the load across paths and minimizes the turn of the last drone to arrive.
 
+Drone IDs are then handed out **round-robin** over the chosen paths
+(`D1` → path A, `D2` → path B, `D3` → path A, ...), so the first drones to
+leave take different paths instead of queueing behind each other.
+
 ### 5. Turn-by-turn simulation (`DroneSimulator`)
 
 Each turn:
 
 1. Zone occupancy and connection usage are counted.
-2. Drones that are in flight toward a restricted zone **land first**. Their
-   place was reserved when they took off, so they can never get stuck on a
-   connection.
-3. The other drones try to move, **closest to the end first**, so that the
-   drones in front leave first and free capacity for the drones behind them
-   in the same turn.
+2. Drones that are in flight toward a restricted zone **land first**. Landing
+   **frees their connection for this same turn**, so another drone can start
+   crossing it right away.
+3. Drones that **promised** last turn to leave a restricted zone move next
+   (see below), then the other drones, **closest to the end first**, so that
+   the drones in front leave first and free capacity for the drones behind
+   them in the same turn.
 4. A drone moves only if the connection and the next zone still have free
    capacity (the end zone has unlimited capacity). Otherwise it waits
    (strategic waiting), which prevents collisions and deadlocks.
 5. Entering a restricted zone puts the drone on the connection for one turn
    (`D1-a-roof`); it lands on the next turn (`D1-roof`).
 6. Drones that reached the end zone are delivered and no longer tracked.
+
+**Taking off toward a restricted zone.** A drone on the connection *must*
+land on the next turn; it can never wait there. So before taking off, the
+simulator checks that the restricted zone will have room **next turn**:
+
+- Drones already flying toward the zone count as occupying it.
+- Drones inside the zone that have **promised to leave** next turn do not
+  count.
+- If the zone is still full, the simulator looks for a drone inside it that
+  has already finished its move this turn and whose next step is certain:
+  either the end zone, or a non-restricted zone that has a free place right
+  now. That place is **reserved** (counted as occupied, so no other drone
+  can take it), the drone is marked as promised, and it moves first next
+  turn.
+
+This lets drones go through a restricted zone at **one drone per turn**
+instead of one every two turns, without ever breaking a capacity rule.
 
 If no drone can move and none is in flight, a deadlock is reported instead of
 looping forever.
@@ -221,6 +296,9 @@ With `V` zones, `E` connections, `D` drones, `P ≤ 10` candidate paths and
 - Path search: `P` Dijkstra runs, `O(P · (V + E) log V)`.
 - Fleet distribution: `O(D · P)`.
 - Simulation: `O(T · D log D)`, because the drones are sorted every turn.
+  When a restricted zone is full, looking for a drone that can promise to
+  leave scans the drone list, so the worst case is `O(T · D²)`. In practice
+  the scan stops at the first match.
 
 Paths are computed **once** before the simulation and then reused. Nothing is
 recalculated during the turns. Memory is `O(V + E + P·V + D)`: the graph,
@@ -230,20 +308,24 @@ its path.
 ### Results on the provided maps
 
 All results were checked with an independent validator for movement,
-occupancy and capacity rules.
+occupancy and capacity rules. The subject requires at most
+1.25 × optimum on every easy, medium and hard map.
 
-| Map                         | Drones | Target | Turns |
-|-----------------------------|-------:|-------:|------:|
-| easy/01_linear_path         | 2      | ≤ 6    | 4     |
-| easy/02_simple_fork         | 3      | ≤ 6    | 5     |
-| easy/03_basic_capacity      | 4      | ≤ 8    | 6     |
-| medium/01_dead_end_trap     | 5      | ≤ 15   | 8     |
-| medium/02_circular_loop     | 6      | ≤ 20   | 16    |
-| medium/03_priority_puzzle   | 4      | ≤ 12   | 7     |
-| hard/01_maze_nightmare      | 8      | ≤ 45   | 14    |
-| hard/02_capacity_hell       | 12     | ≤ 60   | 18    |
-| hard/03_ultimate_challenge  | 15     | ≤ 35   | 26    |
-| challenger/the_impossible_dream | 25 | record 45 | 67 |
+| Map                             | Drones | Optimum | Limit (×1.25) | Turns |
+|---------------------------------|-------:|--------:|--------------:|------:|
+| easy/01_linear_path             | 2      | 4       | 5             | **4** |
+| easy/02_simple_fork             | 4      | 4       | 5             | **4** |
+| easy/03_basic_capacity          | 4      | 4       | 5             | **4** |
+| medium/01_dead_end_trap         | 5      | 8       | 10            | **8** |
+| medium/02_circular_loop         | 6      | 10      | 12.5          | **10** |
+| medium/03_priority_puzzle       | 5      | 6       | 7.5           | **6** |
+| hard/01_maze_nightmare          | 8      | 13      | 16.25         | **13** |
+| hard/02_capacity_hell           | 12     | 16      | 20            | **16** |
+| hard/03_ultimate_challenge      | 15     | 26      | 32.5          | 28    |
+| challenger/the_impossible_dream | 25     | 43      | optional      | 51    |
+
+8 of the 9 required maps reach the exact optimum, and all 9 are within the
+limit.
 
 ## Visual representation
 
@@ -289,6 +371,17 @@ lets you compare the window with the printed output line by line.
 
 ## Resources
 
+- E. W. Dijkstra, *A note on two problems in connexion with graphs*,
+  Numerische Mathematik 1, 1959. The original shortest-path algorithm.
+- [Dijkstra's algorithm (Wikipedia)](https://en.wikipedia.org/wiki/Dijkstra%27s_algorithm)
+- [Breadth-first search (Wikipedia)](https://en.wikipedia.org/wiki/Breadth-first_search)
+- [Python `heapq` documentation](https://docs.python.org/3/library/heapq.html)
+- [Python `collections.deque` documentation](https://docs.python.org/3/library/collections.html#collections.deque)
+- [Python `dataclasses` documentation](https://docs.python.org/3/library/dataclasses.html)
+- [pygame documentation](https://www.pygame.org/docs/)
+- [mypy documentation](https://mypy.readthedocs.io/) and
+  [flake8 documentation](https://flake8.pycqa.org/)
+
 ### AI usage
 
 I used Claude (Anthropic) as an assistant. I designed and wrote the
@@ -307,11 +400,16 @@ AI was used for:
 - **Visualizer:** adding the `R` key that restarts the simulation on the same
   map (`visualizer.py`, `main.py`).
 - **Algorithm analysis:** comparing turn counts with and without splitting
-  drones across overlapping paths, to confirm that the single-path
-  distribution is optimal on the provided maps.
+  drones across overlapping paths.
+- **Update to subject v3.0:** comparing the new subject with the old one,
+  and implementing the changes in `simulator.py` (restricted connections
+  freed on the landing turn, the "promise to leave" check, round-robin drone
+  IDs), `solver.py` (real path cost), `parser.py` (`max_drones` ignored on
+  start/end) and `main.py` (clearer unsolvable-map message). Each change is
+  documented with old code, new code and an explanation in a separate
+  changelog that I studied before the evaluation.
 - **Documentation:** writing this README from the subject and the code, and
   a study guide explaining `simulator.py` and `visualizer.py` to prepare for
   the evaluation.
 <!-- TODO before submitting: add any other ways you used AI earlier in the
-     project, and your references (Dijkstra, heapq, pygame docs) above
-     "AI usage". Then delete this comment. -->
+     project. Then delete this comment. -->

@@ -43,7 +43,9 @@ def build_simulation(map_path: Path) -> tuple[DroneSimulator, NetworkMap]:
 
     graph_filter = GraphFilter(network_map)
     if not graph_filter.filter_graph():
-        raise ValueError("The start/end zones are blocked or unreachable.")
+        raise ValueError("Map is unsolvable: no path connects the start "
+                         "zone to the end zone (disconnected graph or "
+                         "blocked zones).")
     if (network_map.start_zone is None
             or network_map.end_zone is None
             or network_map.nb_drones is None):

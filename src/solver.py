@@ -128,6 +128,20 @@ class Solver:
                         )
         return None
 
+    def _real_cost(self, node_sequence: list[str]) -> float:
+        """Calculates the travel cost of a path without any penalties.
+
+        Args:
+            node_sequence: A sequential list of zone names.
+
+        Returns:
+            The sum of the transit costs of every zone after the first.
+        """
+        return sum(
+            self._get_transit_cost(self.graph.get_zone_type(zone))
+            for zone in node_sequence[1:]
+        )
+
     def find_candidate_paths(self, max_paths: int = 10) -> list[Path]:
         """Generates multiple distinct candidate paths using penalised
         routing.
@@ -146,6 +160,9 @@ class Solver:
 
             if not path:
                 break
+            # The search cost includes the diversity penalties; store
+            # the real number of turns so paths can be compared fairly.
+            path.cost = self._real_cost(path.nodes)
             if not any(p.nodes == path.nodes for p in candidate_paths):
                 candidate_paths.append(path)
             for u, v in zip(path.nodes, path.nodes[1:]):
