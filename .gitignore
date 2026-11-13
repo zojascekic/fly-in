@@ -6,5 +6,4 @@ src/__pycache__/
 .mypy_cache/
 .pytest_cache/
 .DS_Store
-src/maps
 src/maps_old
