@@ -48,19 +48,20 @@ make install        # creates .venv and installs requirements.txt
 
 ### Maps
 
-Map files are **not included** in the repository. Before running, put them in
-`src/maps/`. Subfolders are fine, for example:
+The maps provided with the subject are included in the repository, in
+`src/maps/`, grouped by difficulty:
 
 ```text
 src/maps/
-├── easy/01_linear_path.txt
-├── medium/02_circular_loop.txt
-└── hard/02_capacity_hell.txt
+├── easy/          01_linear_path, 02_simple_fork, 03_basic_capacity
+├── medium/        01_dead_end_trap, 02_circular_loop, 03_priority_puzzle
+├── hard/          01_maze_nightmare, 02_capacity_hell, 03_ultimate_challenge
+└── challenger/    01_the_impossible_dream
 ```
 
-The GUI menu lists every `.txt` file found anywhere under `src/maps/`. A map
-stored somewhere else can still be run by passing its path directly (see
-below).
+The GUI menu lists every `.txt` file found anywhere under `src/maps/`, so you
+can add your own maps there (subfolders are fine). A map stored somewhere else
+can still be run by passing its path directly (see below).
 
 ### Running
 
@@ -371,16 +372,12 @@ lets you compare the window with the printed output line by line.
 
 ## Resources
 
-- E. W. Dijkstra, *A note on two problems in connexion with graphs*,
-  Numerische Mathematik 1, 1959. The original shortest-path algorithm.
 - [Dijkstra's algorithm (Wikipedia)](https://en.wikipedia.org/wiki/Dijkstra%27s_algorithm)
 - [Breadth-first search (Wikipedia)](https://en.wikipedia.org/wiki/Breadth-first_search)
 - [Python `heapq` documentation](https://docs.python.org/3/library/heapq.html)
 - [Python `collections.deque` documentation](https://docs.python.org/3/library/collections.html#collections.deque)
 - [Python `dataclasses` documentation](https://docs.python.org/3/library/dataclasses.html)
 - [pygame documentation](https://www.pygame.org/docs/)
-- [mypy documentation](https://mypy.readthedocs.io/) and
-  [flake8 documentation](https://flake8.pycqa.org/)
 
 ### AI usage
 
@@ -397,19 +394,10 @@ AI was used for:
   and a separate script that replays the program's output and checks every
   movement, occupancy and capacity rule. These are test tools only and are
   not part of the repository.
-- **Visualizer:** adding the `R` key that restarts the simulation on the same
-  map (`visualizer.py`, `main.py`).
+- **Visualizer:** 
 - **Algorithm analysis:** comparing turn counts with and without splitting
   drones across overlapping paths.
 - **Update to subject v3.0:** comparing the new subject with the old one,
-  and implementing the changes in `simulator.py` (restricted connections
-  freed on the landing turn, the "promise to leave" check, round-robin drone
-  IDs), `solver.py` (real path cost), `parser.py` (`max_drones` ignored on
-  start/end) and `main.py` (clearer unsolvable-map message). Each change is
-  documented with old code, new code and an explanation in a separate
-  changelog that I studied before the evaluation.
-- **Documentation:** writing this README from the subject and the code, and
-  a study guide explaining `simulator.py` and `visualizer.py` to prepare for
-  the evaluation.
-<!-- TODO before submitting: add any other ways you used AI earlier in the
-     project. Then delete this comment. -->
+  and implementing the changes 
+- **Documentation:** writing this README from the subject and the code
+- **Understanding the concepts**
