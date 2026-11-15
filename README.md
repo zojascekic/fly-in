@@ -394,7 +394,7 @@ AI was used for:
   and a separate script that replays the program's output and checks every
   movement, occupancy and capacity rule. These are test tools only and are
   not part of the repository.
-- **Visualizer:** 
+- **Visualizer:** helped with pygame and making visualization
 - **Algorithm analysis:** comparing turn counts with and without splitting
   drones across overlapping paths.
 - **Update to subject v3.0:** comparing the new subject with the old one,

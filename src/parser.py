@@ -27,7 +27,6 @@ class MapParser:
 
         self._parsed_zones: dict[str, Zone] = {}
         self._parsed_connections: list[Connection] = []
-        self._registered_edges: set[tuple[str, str]] = set()
 
     def _clean_line(self, line: str) -> str:
         """Strips inline comments and surrounding whitespace from a raw line.
