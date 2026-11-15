@@ -160,6 +160,8 @@ class Solver:
 
             if not path:
                 break
+            # The search cost includes the diversity penalties; store
+            # the real number of turns so paths can be compared fairly.
             path.cost = self._real_cost(path.nodes)
             if not any(p.nodes == path.nodes for p in candidate_paths):
                 candidate_paths.append(path)
