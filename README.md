@@ -381,9 +381,7 @@ lets you compare the window with the printed output line by line.
 
 ### AI usage
 
-I used Claude (Anthropic) as an assistant. I designed and wrote the
-parser, solver, simulator and visualizer myself. I reviewed, tested and can
-explain every change that AI suggested before keeping it.
+I used Claude (Anthropic) as an assistant.
 
 AI was used for:
 

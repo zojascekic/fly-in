@@ -35,16 +35,11 @@ class DroneSimulator:
         self.current_turn: int = 0
         self.drones: list[Drone] = []
         self.completed_drones: list[Drone] = []
-        # IDs of drones that promised (last turn) to leave their
-        # restricted zone this turn, so another drone could fly toward it.
         self._promised: set[int] = set()
-        # Per-turn bookkeeping, reset at the start of every step().
         self._done: set[int] = set()
         self._leaving: dict[str, int] = {}
         self._next_links: dict[frozenset[str], int] = {}
 
-        # Hand out drones round-robin over the paths, so the first
-        # drones take different paths instead of queueing on one.
         remaining = dict(distribution)
         drone_id_counter = 1
         while drone_id_counter <= sum(distribution.values()):
